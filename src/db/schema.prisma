@@ -1,0 +1,464 @@
+// Painel CS 2027 · schema do banco (ESPEC_BACKEND.md, seção 3).
+//
+// Convenções:
+// - tabelas e colunas em snake_case no banco; modelos e campos em camelCase no client;
+// - datas de calendário (sem hora) usam @db.Date; instantes usam timestamptz;
+// - os enums usam identificadores ASCII no client e gravam no banco o texto que aparece
+//   no painel (via @map), para facilitar consultas e relatórios em SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "./generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- enums
+
+enum Origem {
+  hubspot
+  manual
+}
+
+enum MotivoManual {
+  piloto
+  cortesia
+  teste
+}
+
+enum Fase {
+  implantacao    @map("Implantação")
+  adocao         @map("Adoção")
+  acompanhamento @map("Acompanhamento")
+  conclusao      @map("Conclusão e renovação")
+}
+
+enum PontoFocalStatus {
+  ativo    @map("Ativo")
+  em_troca @map("Em troca")
+  saiu     @map("Saiu, sem substituto")
+}
+
+enum EtapaImplantacao {
+  passagem
+  ambSol
+  ambLib
+  boasVindas
+  kickoff
+  treinamento
+  cadastro
+  primeiraAula
+  kickoffAgendado // não é etapa: data em que o kickoff foi agendado (rotina "boasvindas")
+}
+
+enum PapelPessoa {
+  decisor
+  ponto_focal
+  usuario
+}
+
+enum Organizacao {
+  bimestral  @map("Bimestral")
+  trimestral @map("Trimestral")
+}
+
+enum Plantao {
+  bimestral  @map("Bimestral")
+  trimestral @map("Trimestral")
+  conforme   @map("Conforme a necessidade")
+}
+
+enum FonteUso {
+  manual
+  importacao
+  api
+}
+
+enum TipoPesquisa {
+  CSAT
+  NPS
+}
+
+enum StatusRenovacao {
+  em_aberto        @map("Em aberto")
+  proposta_enviada @map("Proposta enviada")
+  em_fechamento    @map("Em fechamento")
+  em_assinatura    @map("Em assinatura")
+  renovado         @map("Renovado")
+  nao_renovado     @map("Não renovado")
+}
+
+enum MotivoSaida {
+  preco        @map("Preço")
+  baixo_uso    @map("Baixo uso")
+  troca_gestao @map("Troca de gestão")
+  orcamento    @map("Orçamento")
+  concorrente  @map("Concorrente")
+  outro        @map("Outro")
+}
+
+enum TipoInteracao {
+  contato        @map("Contato")
+  kickoff        @map("Kickoff")
+  treinamento    @map("Treinamento")
+  plantao        @map("Plantão de dúvidas")
+  resultados     @map("Reunião de resultados")
+  negociacao     @map("Negociação")
+  conversa_saida @map("Conversa de saída")
+  outro          @map("Outro")
+}
+
+enum StatusAmbiente {
+  solicitado @map("Solicitado")
+  em_criacao @map("Em criação")
+  liberado   @map("Liberado")
+}
+
+enum OrigemTarefa {
+  auto
+  manual
+}
+
+enum Responsavel {
+  cs         @map("CS")
+  comercial  @map("Comercial")
+  tecnologia @map("Tecnologia")
+  escola_cs  @map("Escola + CS")
+}
+
+enum StatusTarefa {
+  aberta
+  feita
+  dispensada
+  resolvida
+}
+
+enum StatusHealth {
+  saudavel @map("Saudável")
+  atencao  @map("Atenção")
+  em_risco @map("Em risco")
+}
+
+enum PapelUsuario {
+  admin
+  cs
+  leitura
+}
+
+// ---------------------------------------------------------------- escola
+
+model Escola {
+  id                String            @id @default(uuid()) @db.Uuid
+  nome              String
+  origem            Origem
+  motivoManual      MotivoManual?     @map("motivo_manual")
+  dataAssinatura    DateTime?         @map("data_assinatura") @db.Date
+  csResponsavelId   String?           @map("cs_responsavel_id") @db.Uuid
+  vendedor          String?
+  acv               Decimal?          @db.Decimal(14, 2)
+  plano             String?
+  series            String?
+  alunosContratados Int?              @map("alunos_contratados")
+  fase              Fase              @default(implantacao)
+  faseDesde         DateTime?         @map("fase_desde") @db.Date
+  objetivos         String?
+  passagemTexto     String?           @map("passagem_texto")
+  pontoFocalStatus  PontoFocalStatus? @map("ponto_focal_status")
+  trocaEm           DateTime?         @map("troca_em") @db.Date
+  chamadoRecorrente Boolean           @default(false) @map("chamado_recorrente")
+  adocaoOk          Boolean           @default(false) @map("adocao_ok")
+  expansao          String?
+  excluidaEm        DateTime?         @map("excluida_em") @db.Timestamptz // exclusão lógica (DELETE /api/escolas/:id)
+  criadaEm          DateTime          @default(now()) @map("criada_em") @db.Timestamptz
+  atualizadaEm      DateTime          @updatedAt @map("atualizada_em") @db.Timestamptz
+
+  csResponsavel   Usuario?              @relation("CsResponsavel", fields: [csResponsavelId], references: [id])
+  hubspot         EscolaHubspot[]
+  etapas          EtapaFeita[]
+  pessoas         Pessoa[]
+  calendario      Calendario?
+  pausas          PausaLetiva[]
+  uso             UsoSemanal[]
+  pesquisas       Pesquisa[]
+  renovacoes      Renovacao[]
+  saida           Saida?
+  interacoes      Interacao[]
+  ambientes       SolicitacaoAmbiente[]
+  tarefas         Tarefa[]
+  healthHistorico HealthHistorico[]
+
+  @@index([fase])
+  @@index([csResponsavelId])
+  @@map("escola")
+}
+
+/// Uma linha por negócio do HubSpot ligado à escola. O negócio do pipeline de CS é o principal.
+model EscolaHubspot {
+  id                  String    @id @default(uuid()) @db.Uuid
+  escolaId            String    @map("escola_id") @db.Uuid
+  dealId              String    @unique @map("deal_id")
+  pipelineId          String    @map("pipeline_id")
+  etapaId             String?   @map("etapa_id")
+  nomeNegocio         String?   @map("nome_negocio")
+  ehPrincipal         Boolean   @default(false) @map("eh_principal")
+  companyId           String?   @map("company_id")
+  atualizadoNoHubspot DateTime? @map("atualizado_no_hubspot") @db.Timestamptz
+  sincronizadoEm      DateTime? @map("sincronizado_em") @db.Timestamptz
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@index([escolaId])
+  @@index([companyId])
+  @@map("escola_hubspot")
+}
+
+/// Marcos da Implantação (seção 4.2). Uma linha por etapa feita; inclui também kickoffAgendado.
+model EtapaFeita {
+  escolaId String           @map("escola_id") @db.Uuid
+  etapa    EtapaImplantacao
+  feitaEm  DateTime         @map("feita_em") @db.Date
+  feitaPor String?          @map("feita_por") // usuário, "hubspot" ou "migracao"
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@id([escolaId, etapa])
+  @@map("etapa_implantacao")
+}
+
+model Pessoa {
+  id               String      @id @default(uuid()) @db.Uuid
+  escolaId         String      @map("escola_id") @db.Uuid
+  papel            PapelPessoa
+  nome             String?
+  contato          String?
+  hubspotContactId String?     @map("hubspot_contact_id")
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@unique([escolaId, papel])
+  @@map("pessoa")
+}
+
+model Calendario {
+  escolaId             String       @id @map("escola_id") @db.Uuid
+  inicioAulas          DateTime?    @map("inicio_aulas") @db.Date
+  primeiraAulaAgendada DateTime?    @map("primeira_aula_agendada") @db.Date
+  decisaoParceiros     DateTime?    @map("decisao_parceiros") @db.Date
+  fimAulas             DateTime?    @map("fim_aulas") @db.Date
+  organizacao          Organizacao?
+  plantao              Plantao?
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@map("calendario")
+}
+
+model PausaLetiva {
+  id        String   @id @default(uuid()) @db.Uuid
+  escolaId  String   @map("escola_id") @db.Uuid
+  de        DateTime @db.Date
+  ate       DateTime @db.Date
+  descricao String?
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@index([escolaId])
+  @@map("pausa_letiva")
+}
+
+/// Registro semanal de uso. O Health Score usa a linha mais recente.
+model UsoSemanal {
+  id               String   @id @default(uuid()) @db.Uuid
+  escolaId         String   @map("escola_id") @db.Uuid
+  semana           DateTime @db.Date // segunda-feira da semana
+  acessoSemanal    Decimal? @map("acesso_semanal") @db.Decimal(5, 2)
+  progresso        Decimal? @db.Decimal(5, 2)
+  esperado         Decimal? @db.Decimal(5, 2)
+  aulasAplicadas   Int?     @map("aulas_aplicadas")
+  semanasSemAcesso Int?     @map("semanas_sem_acesso")
+  fonte            FonteUso @default(manual)
+  criadoEm         DateTime @default(now()) @map("criado_em") @db.Timestamptz
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@unique([escolaId, semana])
+  @@map("uso_semanal")
+}
+
+/// CSAT (1 a 5) e NPS (0 a 10). Na regra vale a mais recente de cada tipo.
+model Pesquisa {
+  id               String       @id @default(uuid()) @db.Uuid
+  escolaId         String       @map("escola_id") @db.Uuid
+  tipo             TipoPesquisa
+  nota             Int
+  data             DateTime     @db.Date
+  papelRespondente String?      @map("papel_respondente")
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@index([escolaId, tipo, data])
+  @@map("pesquisa")
+}
+
+/// Uma linha por ciclo de renovação; a regra usa o ciclo mais recente.
+model Renovacao {
+  id         String          @id @default(uuid()) @db.Uuid
+  escolaId   String          @map("escola_id") @db.Uuid
+  vencimento DateTime?       @db.Date
+  status     StatusRenovacao @default(em_aberto)
+  novoAcv    Decimal?        @map("novo_acv") @db.Decimal(14, 2)
+  criadaEm   DateTime        @default(now()) @map("criada_em") @db.Timestamptz
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@index([escolaId])
+  @@map("renovacao")
+}
+
+model Saida {
+  escolaId String       @id @map("escola_id") @db.Uuid
+  motivo   MotivoSaida?
+  em       DateTime?    @db.Date
+  conversa Boolean      @default(false)
+  obs      String?
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@map("saida")
+}
+
+model Interacao {
+  id           String        @id @default(uuid()) @db.Uuid
+  escolaId     String        @map("escola_id") @db.Uuid
+  data         DateTime      @db.Date
+  tipo         TipoInteracao
+  com          String? // papel de quem participou (Decisor, Ponto focal, Professores, Outro)
+  resumo       String?
+  porUsuarioId String?       @map("por_usuario_id") @db.Uuid
+  criadaEm     DateTime      @default(now()) @map("criada_em") @db.Timestamptz
+
+  escola     Escola   @relation(fields: [escolaId], references: [id])
+  porUsuario Usuario? @relation(fields: [porUsuarioId], references: [id])
+
+  @@index([escolaId, data])
+  @@map("interacao")
+}
+
+model SolicitacaoAmbiente {
+  id              String         @id @default(uuid()) @db.Uuid
+  escolaId        String         @map("escola_id") @db.Uuid
+  hubspotTicketId String?        @unique @map("hubspot_ticket_id")
+  status          StatusAmbiente @default(solicitado)
+  solicitadoEm    DateTime       @map("solicitado_em") @db.Date
+  liberadoEm      DateTime?      @map("liberado_em") @db.Date
+  dados           Json? // o que a Tecnologia precisa: CNPJ, séries, turmas, alunos, admin, prazo
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@index([escolaId])
+  @@map("solicitacao_ambiente")
+}
+
+model HealthHistorico {
+  escolaId  String        @map("escola_id") @db.Uuid
+  data      DateTime      @db.Date
+  score     Int?
+  status    StatusHealth?
+  cobertura Decimal       @db.Decimal(4, 3)
+  criticos  String[]      @default([])
+
+  escola Escola @relation(fields: [escolaId], references: [id])
+
+  @@id([escolaId, data])
+  @@map("health_historico")
+}
+
+// ---------------------------------------------------------------- tarefas, config e auditoria
+
+model Tarefa {
+  id          String       @id @default(uuid()) @db.Uuid
+  chave       String?      @unique // só nas automáticas: a_{rotina}_{escola_id}_{complemento}
+  origem      OrigemTarefa
+  regra       String? // id da rotina
+  escolaId    String?      @map("escola_id") @db.Uuid
+  titulo      String
+  porque      String?
+  responsavel Responsavel  @default(cs)
+  prazo       DateTime     @db.Date
+  status      StatusTarefa @default(aberta)
+  adiada      Int          @default(0)
+  feitaEm     DateTime?    @map("feita_em") @db.Date
+  feitaPor    String?      @map("feita_por")
+  resolvidaEm DateTime?    @map("resolvida_em") @db.Date
+  criadaEm    DateTime     @default(now()) @map("criada_em") @db.Timestamptz
+
+  escola Escola? @relation(fields: [escolaId], references: [id])
+
+  @@index([status, prazo])
+  @@index([escolaId])
+  @@map("tarefa")
+}
+
+/// Uma linha só (id = "main"), com o padrão da seção 4.1 mais rotinas: { [id]: { ativa } }.
+model Config {
+  id         String   @id @default("main")
+  valor      Json
+  atualizada DateTime @updatedAt @db.Timestamptz
+
+  @@map("config")
+}
+
+model ExecucaoMotor {
+  id         String   @id @default(uuid()) @db.Uuid
+  em         DateTime @default(now()) @db.Timestamptz
+  por        String // id do usuário ou "agendado" / "gatilho"
+  escopo     String[] @default([]) // ids das escolas avaliadas; vazio = todas
+  novas      Int      @default(0)
+  resolvidas Int      @default(0)
+  reabertas  Int      @default(0)
+  manual     Boolean  @default(false)
+  duracaoMs  Int      @default(0) @map("duracao_ms")
+  erros      Json?
+
+  @@index([em])
+  @@map("execucao_motor")
+}
+
+model Usuario {
+  id             String       @id @default(uuid()) @db.Uuid
+  nome           String
+  email          String       @unique
+  papel          PapelUsuario @default(cs)
+  hubspotOwnerId String?      @unique @map("hubspot_owner_id")
+  ativo          Boolean      @default(true)
+  criadoEm       DateTime     @default(now()) @map("criado_em") @db.Timestamptz
+
+  escolas    Escola[]    @relation("CsResponsavel")
+  interacoes Interacao[]
+
+  @@map("usuario")
+}
+
+model Auditoria {
+  id       BigInt   @id @default(autoincrement())
+  quem     String // id do usuário, "hubspot", "motor" ou "sistema"
+  quando   DateTime @default(now()) @db.Timestamptz
+  tabela   String
+  registro String
+  antes    Json?
+  depois   Json?
+
+  @@index([tabela, registro])
+  @@index([quando])
+  @@map("auditoria")
+}
+
+/// Feriados extras além dos nacionais calculados em src/domain/feriados.ts (ex.: municipais, se um dia entrarem).
+model Feriado {
+  data      DateTime @id @db.Date
+  descricao String
+
+  @@map("feriado")
+}

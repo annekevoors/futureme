@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel CS 2027 · FutureMe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: painel de trabalho do CS, direto, sem enfeite
+   IDEA: o quadro de controle de uma operação de implantação: etapas, prazos, sinal verde/amarelo/vermelho
+   PICTURE: a matriz de implantação (escolas x etapas) e a fila de tarefas geradas pelas rotinas
+   COLOUR and TYPE: azul-marinho FutureMe + amarelo FutureMe como acento; Figtree
+   LAYOUT: barra lateral fixa, conteúdo em painéis; empilha abaixo de 860px */
+:root{color-scheme:light dark;
+  --bg:light-dark(#F3F5F9,#0D1526);--panel:light-dark(#fff,#15203A);--ink:light-dark(#152241,#E7ECF6);--ink2:light-dark(#55627F,#A9B3CA);--ink3:light-dark(#7D88A1,#8590AC);
+  --line:light-dark(#E1E6EF,#26324D);--line2:light-dark(#EEF1F6,#1C2842);--navy:#0F1E3D;--brand:light-dark(#1E3A72,#9DB8F2);--brandT:light-dark(#E8EDF8,#1C2B4E);
+  --sun:#F0BB2E;--sunT:light-dark(#FFF4D6,#3A2F10);--sunD:light-dark(#8A6406,#F0BB2E);
+  --ok:light-dark(#1A8A4A,#4CC784);--okT:light-dark(#E3F5EA,#123524);--warn:light-dark(#986C00,#E6B640);--warnT:light-dark(#FFF3D3,#3A2E0E);--bad:light-dark(#C03030,#F07373);--badT:light-dark(#FBE5E5,#3D1717);
+  --r:12px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Figtree",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--brand)}
+:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+.side{background:var(--navy);color:#D5DDEE;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:22px 14px;gap:6px}
+.logo{display:flex;align-items:center;gap:2px;color:#EFBE2F;font-weight:700;font-size:25px;letter-spacing:-.02em;padding:0 8px}
+.logo span{width:38px;height:38px;border-radius:50%;background:#EFBE2F;color:#fff;display:grid;place-items:center;font-size:17px}
+.sub{color:#EFBE2F;font-size:12px;padding:0 8px 16px}
+.nav{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;color:#C7D1E6;font-weight:600;position:relative}
+.nav:hover{background:#ffffff12;color:#fff}.nav.on{background:#ffffff1c;color:#fff}
+.nav.on::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--sun)}
+.nav b{margin-left:auto;background:var(--sun);color:var(--navy);font-size:12px;border-radius:10px;padding:0 7px}
+.foot{margin-top:auto;font-size:12px;color:#8FA0C4;padding:0 8px;display:flex;gap:6px;align-items:center}
+.foot i{width:8px;height:8px;border-radius:50%;background:#4CC784}.foot.err i{background:#F07373}.foot.busy i{background:var(--sun)}
+main{padding:28px clamp(14px,3vw,40px) 60px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:30px;line-height:1.1;margin:0;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:18px;margin:0 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+.lead{color:var(--ink2);margin:6px 0 0;max-width:70ch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.flat{padding:0;overflow:hidden}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.gm{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.stack{display:flex;flex-direction:column;gap:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+.muted{color:var(--ink2)}.faint{color:var(--ink3)}.small{font-size:13px}
+.btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:8px 14px;font-weight:600;min-height:40px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--brand)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:light-dark(#fff,#0D1526)}
+.btn.sun{background:var(--sun);border-color:var(--sun);color:var(--navy)}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}.btn.ghost{background:transparent;border-color:transparent}
+.btn.danger{color:var(--bad)}
+.inp{width:100%;border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:8px 10px;min-height:40px;font-size:16px}
+textarea.inp{min-height:80px;resize:vertical}
+.inp:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brandT)}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 16px}
+.f{display:flex;flex-direction:column;gap:5px}.f>label{font-size:13px;color:var(--ink2);font-weight:600}
+.check{display:flex;gap:8px;align-items:center;cursor:pointer}.check input{width:18px;height:18px;accent-color:var(--brand)}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--line2);color:var(--ink2)}
+.chip .d{width:8px;height:8px;border-radius:50%;background:currentColor}
+.ok{background:var(--okT);color:var(--ok)}.warn{background:var(--warnT);color:var(--warn)}.bad{background:var(--badT);color:var(--bad)}.info{background:var(--brandT);color:var(--brand)}.sunc{background:var(--sunT);color:var(--sunD)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.kpi{padding:16px 18px;border-right:1px solid var(--line2)}.kpi:last-child{border-right:0}
+.kpi .k{font-size:13px;color:var(--ink2);font-weight:600}.kpi .v{font-size:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:4px}.kpi .s{font-size:13px;color:var(--ink3)}
+.bar{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--line2)}.bar span{height:100%}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font-size:13px;color:var(--ink2);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:600}
+td{padding:10px 12px;border-bottom:1px solid var(--line2);vertical-align:middle}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--line2)}
+.matrix td{padding:6px 6px;text-align:center}.matrix td:first-child{text-align:left;padding-left:14px;min-width:190px}
+.cell{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:96px;min-height:48px;border-radius:9px;font-size:12px;font-weight:600;line-height:1.2;border:1px dashed var(--line)}
+.cell:hover{border-color:var(--brand)}.cell small{font-weight:500;opacity:.85}
+.cell.done{background:var(--okT);color:var(--ok);border-style:solid;border-color:transparent}
+.cell.late{background:var(--badT);color:var(--bad);border-style:solid;border-color:transparent}
+.cell.soon{background:var(--warnT);color:var(--warn);border-style:solid;border-color:transparent}
+.cell.wait{color:var(--ink3)}
+.task{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line2)}.task:last-child{border-bottom:0}
+.task .t{font-weight:700}.task .w{color:var(--ink2);font-size:13px}
+.due{font-size:13px;font-weight:700;white-space:nowrap}.due.late{color:var(--bad)}.due.soon{color:var(--warn)}
+.rule{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line2)}.rule:last-child{border-bottom:0}
+.sw{position:relative;width:44px;height:26px;flex:none}.sw input{opacity:0;width:100%;height:100%;margin:0;cursor:pointer;position:absolute;z-index:1}
+.sw i{position:absolute;inset:0;border-radius:13px;background:var(--line);transition:.15s}.sw i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s}
+.sw input:checked+i{background:var(--ok)}.sw input:checked+i::after{left:21px}
+.gauge{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.comp{display:grid;grid-template-columns:150px minmax(0,1fr) 60px;gap:12px;align-items:center;padding:7px 0}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 18px;overflow-x:auto}
+.tabs button{all:unset;cursor:pointer;padding:10px 14px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button.on{color:var(--ink);border-color:var(--sun)}
+.note{background:var(--line2);border-radius:10px;padding:12px 14px;font-size:14px;color:var(--ink2)}
+.banner{background:var(--sunT);border:1px solid var(--sun);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.empty{color:var(--ink3);text-align:center;padding:22px 0}
+.modal{position:fixed;inset:0;background:#0b1428a6;display:grid;place-items:center;z-index:50;padding:16px}
+.modal>div{background:var(--panel);border-radius:14px;width:min(640px,100%);max-height:90vh;overflow:auto;padding:22px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;z-index:60}
+.mob{display:none}
+@media(max-width:1100px){.g4,.g3,.gm{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.app{grid-template-columns:1fr}.side{position:fixed;inset:0 auto 0 0;width:250px;z-index:40;transform:translateX(-100%);transition:transform .2s}.side.open{transform:none}
+ .mob{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:30;background:var(--navy);color:#fff;padding:10px 14px}.mob button{all:unset;cursor:pointer;font-size:22px;padding:4px 8px}
+ .g2,.g3,.g4,.gm{grid-template-columns:1fr}.rule{grid-template-columns:auto minmax(0,1fr)}.rule>.rc{grid-column:2}.comp{grid-template-columns:1fr 60px}.comp .bar{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="mob"><button id="menu" aria-label="Abrir menu">☰</button><b>Painel CS 2027</b></div>
+<div class="app">
+<aside class="side" id="side">
+  <div class="logo">Future<span>ME</span></div><div class="sub">Painel CS 2027</div>
+  <nav id="nav"></nav>
+  <div class="foot" id="sync"><i></i><span>Conectando…</span></div>
+</aside>
+<main id="main"><div class="empty">Carregando painel…</div></main>
+</div>
+<div id="modal"></div>
+<script>
+{
+/* ============ MODELO 2027 ============ */
+const FASES=["Implantação","Adoção","Acompanhamento","Conclusão e renovação"];
+const ETAPAS=[
+ {k:"passagem",n:"Passagem do Comercial",resp:"Comercial",d:"Ficha de passagem registrada e CS avisado"},
+ {k:"ambSol",n:"Ambiente solicitado",resp:"CS",d:"Pedido pelo formulário único"},
+ {k:"ambLib",n:"Ambiente liberado",resp:"Tecnologia",d:"Ambiente criado e código gerado"},
+ {k:"boasVindas",n:"Boas-vindas",resp:"CS",d:"E-mail com link de agendamento"},
+ {k:"kickoff",n:"Kickoff",resp:"CS",d:"Pessoas-chave, objetivos, calendário e primeira aula agendada"},
+ {k:"treinamento",n:"Treinamento",resp:"CS",d:"Professores responsáveis treinados"},
+ {k:"cadastro",n:"Cadastro pronto",resp:"Escola + CS",d:"100% dos professores e 70% dos alunos"},
+ {k:"primeiraAula",n:"Primeira aula",resp:"CS",d:"Aula acompanhada pelo CS"}];
+const PAPEIS=["Decisor","Ponto focal","Professores","Outro"];
+const TIPOS=["Contato","Kickoff","Treinamento","Plantão de dúvidas","Reunião de resultados","Negociação","Conversa de saída","Outro"];
+const REN=["Em aberto","Proposta enviada","Em fechamento","Em assinatura","Renovado","Não renovado"];
+const MOTIVOS=["Preço","Baixo uso","Troca de gestão","Orçamento","Concorrente","Outro"];
+const DEF={equipe:["Ana","Felipe"],pesos:{uso:40,progresso:30,relac:15,nps:10,csat:5},faixas:{saudavel:70,atencao:40},prazoCadastro:30,adocaoSemanas:8,rotinas:{}};
+
+/* ============ ESTADO E UTILITÁRIOS ============ */
+const COLLS=["escolas","tarefas","interacoes","config","execucoes"];
+const S={escolas:{},tarefas:{},interacoes:{},config:{},execucoes:{}};
+let db=null,userApi=null,ME={id:null,name:""},loaded=new Set(),booted=false,UI={f:{},tf:{st:"aberta"}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
+const isObj=o=>o&&typeof o==="object"&&!Array.isArray(o);
+function merge(a,b){if(!isObj(b))return b;const o=isObj(a)?{...a}:{};for(const k in b)o[k]=isObj(b[k])&&isObj(o[k])?merge(o[k],b[k]):b[k];return o}
+function pathObj(p,v){const ks=p.split(".");const o={};let c=o;ks.forEach((k,i)=>{if(i===ks.length-1)c[k]=v;else c=c[k]={}});return o}
+const get=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const today=()=>iso(new Date());
+const pd=s=>{if(!s)return null;const[y,m,d]=String(s).slice(0,10).split("-").map(Number);return y&&m?new Date(y,m-1,d||1):null};
+const fmt=s=>{if(!s)return"—";const[y,m,d]=String(s).slice(0,10).split("-");return d+"/"+m+"/"+y};
+const days=(a,b)=>{const x=pd(a),y=pd(b||today());return x&&y?Math.round((y-x)/864e5):null};
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
+const bizAdd=(s,n)=>{let d=pd(s);while(n>0){d.setDate(d.getDate()+1);if(d.getDay()%6)n--}return iso(d)};
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const pct=v=>v==null||v===""||isNaN(v)?"—":Math.round(v)+"%";
+const brl=v=>v==null||v===""||isNaN(v)?"—":Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
+const cfg=()=>merge(clone(DEF),S.config.main||{});
+function toast(m,err){const t=document.createElement("div");t.className="toast";if(err)t.style.background="var(--bad)";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
+function sync(st,m){const e=$("#sync");e.className="foot "+(st||"");e.lastElementChild.textContent=m}
+const escolas=()=>Object.entries(S.escolas).map(([id,e])=>({...e,id})).sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+const ativas=()=>escolas().filter(e=>(e.renovacao||{}).status!=="Não renovado");
+const intsOf=id=>Object.entries(S.interacoes).map(([k,i])=>({...i,id:k})).filter(i=>i.escolaId===id).sort((a,b)=>(b.data||"").localeCompare(a.data||""));
+const tarefasOf=id=>Object.entries(S.tarefas).map(([k,t])=>({...t,id:k})).filter(t=>t.escolaId===id);
+function lastInt(id,f){const l=intsOf(id).filter(f||(()=>true));return l.length?l[0].data:null}
+
+/* ============ GRAVAÇÃO ============ */
+const queues={};let inflight=0;
+function write(coll,id,patch,replace){const prev=S[coll][id];const next=replace?patch:merge(clone(prev||{}),patch);S[coll][id]=next;
+  if(!db){toast("Sem conexão com o banco: nada foi salvo.",1);return Promise.resolve()}
+  const p=coll+"/"+id;inflight++;sync("busy","Salvando…");
+  const run=()=>(replace||!prev?db.doc(p).set(next):db.doc(p).update(patch));
+  return queues[p]=(queues[p]||Promise.resolve()).then(run).catch(e=>{console.error(e);sync("err","Erro ao salvar");toast("Não foi possível salvar ("+(e&&e.code||"erro")+").",1)}).finally(()=>{if(--inflight<=0){inflight=0;sync("","Salvo · tempo real")}})}
+function del(coll,id){delete S[coll][id];if(db)db.doc(coll+"/"+id).delete().catch(()=>toast("Não foi possível excluir.",1))}
+
+/* ============ PAUSA LETIVA, FASE, HEALTH SCORE ============ */
+const emPausa=(e,d)=>{d=d||today();return(e.pausas||[]).some(p=>p.de&&p.ate&&d>=p.de&&d<=p.ate)};
+const fase=e=>FASES.includes(e.fase)?e.fase:"Implantação";
+function etapaAtual(e){const im=e.impl||{};const x=ETAPAS.find(s=>!im[s.k]);return x||null}
+function criticos(e){const h=e.uso||{},out=[],pz=emPausa(e),c=cfg();
+  if((e.pontoFocalStatus||"")==="Saiu, sem substituto")out.push("Ponto focal saiu sem substituto definido");
+  if(!pz&&+h.semanasSemAcesso>=3)out.push(h.semanasSemAcesso+" semanas letivas seguidas sem acessos");
+  if(e.nps&&e.nps.nota!=null&&e.nps.nota!==""&&+e.nps.nota<=6&&e.nps.papel==="Decisor")out.push("NPS detrator dado pelo decisor");
+  if(e.chamadoRecorrente)out.push("Chamados recorrentes sobre o mesmo problema sem solução");
+  if(fase(e)==="Adoção"&&e.faseDesde&&days(e.faseDesde)>7*c.adocaoSemanas&&!e.adocaoOk)out.push("Adoção passou de "+c.adocaoSemanas+" semanas sem a escola ficar Saudável");
+  return out}
+function health(e){const c=cfg(),w=c.pesos,u=e.uso||{};const pf=(e.pessoas||{}).pontoFocal||{};const lc=lastInt(e.id);const dc=lc?days(lc):null;
+  const n=v=>v==null||v===""||isNaN(+v)?null:+v;
+  const comps=[
+   {k:"uso",l:"Uso",p:+w.uso,v:n(u.acessoSemanal)==null?null:Math.min(1,n(u.acessoSemanal)/100),r:n(u.acessoSemanal)==null?"sem dado":pct(u.acessoSemanal)+" acessaram na semana"},
+   {k:"progresso",l:"Progresso",p:+w.progresso,v:n(u.progresso)==null||!n(u.esperado)?null:Math.min(1,n(u.progresso)/n(u.esperado)),r:n(u.progresso)==null?"sem dado":pct(u.progresso)+" de "+pct(u.esperado)+" esperado"},
+   {k:"relac",l:"Relacionamento",p:+w.relac,v:((pf.nome&&e.pontoFocalStatus!=="Saiu, sem substituto"?1:0)+(dc==null?0:dc<=30?1:dc<=60?.5:0))/2,r:(pf.nome?"ponto focal registrado":"sem ponto focal")+" · "+(dc==null?"sem contato":"último contato há "+dc+" dias")},
+   {k:"nps",l:"NPS",p:+w.nps,v:e.nps&&n(e.nps.nota)!=null?n(e.nps.nota)/10:null,r:e.nps&&n(e.nps.nota)!=null?e.nps.nota+" de 10":"ainda sem NPS"},
+   {k:"csat",l:"CSAT",p:+w.csat,v:e.csat&&n(e.csat.nota)!=null?(n(e.csat.nota)-1)/4:null,r:e.csat&&n(e.csat.nota)!=null?e.csat.nota+" de 5":"ainda sem CSAT"}];
+  const av=comps.filter(x=>x.v!=null),pw=av.reduce((s,x)=>s+x.p,0),tot=comps.reduce((s,x)=>s+x.p,0);
+  const score=pw?Math.round(av.reduce((s,x)=>s+x.v*x.p,0)/pw*100):null;const cr=criticos(e);
+  const st=cr.length?"Em risco":score==null?null:score>=c.faixas.saudavel?"Saudável":score>=c.faixas.atencao?"Atenção":"Em risco";
+  return{score,comps,cov:tot?pw/tot:0,st,cr}}
+const tone=st=>st==="Saudável"?"ok":st==="Atenção"?"warn":st==="Em risco"?"bad":"";
+const stChip=h=>h.st?`<span class="chip ${tone(h.st)}"><span class="d"></span>${h.st}${h.score!=null?" · "+h.score:""}</span>`:`<span class="chip">Sem dados</span>`;
+
+/* prazo de cada etapa da implantação, a partir da etapa anterior */
+function prazoEtapa(e,k){const im=e.impl||{},a=e.dataAssinatura,c=cfg();if(!a)return null;
+  switch(k){case"passagem":return bizAdd(a,1);case"ambSol":return im.passagem?bizAdd(im.passagem,1):null;case"ambLib":return im.ambSol?bizAdd(im.ambSol,3):null;
+   case"boasVindas":return im.ambLib?bizAdd(im.ambLib,1):null;case"kickoff":return im.boasVindas?addD(im.boasVindas,7):null;case"treinamento":return im.kickoff?addD(im.kickoff,7):null;
+   case"cadastro":return addD(a,+c.prazoCadastro);case"primeiraAula":return(e.calendario||{}).primeiraAulaAgendada||null}return null}
+
+/* ============ ROTINAS AUTOMÁTICAS ============ */
+/* cada rotina devolve as tarefas que a situação da escola pede agora; o motor grava as novas e resolve as que deixaram de valer */
+const ROTINAS=[
+ {id:"passagem",g:"Implantação",impl:1,pri:1,n:"Ficha de passagem do Comercial",gat:"Contrato assinado sem ficha de passagem",acao:"Registrar a ficha de passagem e avisar o CS",prazo:"1 dia útil após a assinatura",
+  run:e=>!(e.impl||{}).passagem&&e.dataAssinatura?[{c:"",t:"Registrar a ficha de passagem e avisar o CS",w:"Contrato assinado em "+fmt(e.dataAssinatura)+".",p:prazoEtapa(e,"passagem"),r:"Comercial"}]:[]},
+ {id:"ambiente",g:"Implantação",impl:1,pri:1,n:"Solicitação e liberação do ambiente",gat:"Passagem feita e ambiente pendente",acao:"Solicitar pelo formulário único (CS) e liberar (Tecnologia)",prazo:"1 dia útil para solicitar, 3 dias úteis para liberar",
+  run:e=>{const im=e.impl||{};if(im.passagem&&!im.ambSol)return[{c:"sol",t:"Solicitar o ambiente pelo formulário único",w:"Passagem registrada em "+fmt(im.passagem)+".",p:prazoEtapa(e,"ambSol"),r:"CS"}];if(im.ambSol&&!im.ambLib)return[{c:"lib",t:"Cobrar a liberação do ambiente com a Tecnologia",w:"Solicitado em "+fmt(im.ambSol)+".",p:prazoEtapa(e,"ambLib"),r:"Tecnologia"}];return[]}},
+ {id:"boasvindas",g:"Implantação",impl:1,pri:1,n:"E-mail de boas-vindas e alerta de falta de agendamento",gat:"Ambiente liberado; depois, kickoff sem agendamento",acao:"Enviar boas-vindas com link de agendamento; ligar se não houver agendamento",prazo:"Dia seguinte à liberação; ligação 2 dias úteis após o e-mail",
+  run:e=>{const im=e.impl||{};if(im.ambLib&&!im.boasVindas)return[{c:"email",t:"Enviar o e-mail de boas-vindas com link de agendamento",w:"Ambiente liberado em "+fmt(im.ambLib)+".",p:prazoEtapa(e,"boasVindas"),r:"CS"}];
+   if(im.boasVindas&&!im.kickoffAgendado&&!im.kickoff&&days(bizAdd(im.boasVindas,2))>=0)return[{c:"ligar",t:"Ligar para a escola: kickoff ainda sem agendamento",w:"Boas-vindas enviado em "+fmt(im.boasVindas)+" e nenhum agendamento em 2 dias úteis.",p:bizAdd(im.boasVindas,2),r:"CS"}];return[]}},
+ {id:"kickoff",g:"Implantação",impl:1,pri:1,n:"Kickoff com a primeira aula agendada",gat:"Boas-vindas enviado e kickoff pendente; ou kickoff feito sem data da primeira aula",acao:"Realizar o kickoff e sair com a primeira aula agendada",prazo:"Até 7 dias após as boas-vindas",
+  run:e=>{const im=e.impl||{},k=e.calendario||{};if(im.boasVindas&&!im.kickoff)return[{c:"",t:"Realizar o kickoff",w:"Pauta: pessoas-chave, objetivos, calendário letivo e agendamento da primeira aula.",p:prazoEtapa(e,"kickoff"),r:"CS"}];
+   if(im.kickoff&&!k.primeiraAulaAgendada)return[{c:"aula",t:"Registrar a data da primeira aula combinada no kickoff",w:"A escola deve sair do kickoff com a primeira aula agendada.",p:im.kickoff,r:"CS"}];return[]}},
+ {id:"treinamento",g:"Implantação",impl:1,pri:1,n:"Treinamento dos professores",gat:"Kickoff feito e treinamento pendente",acao:"Treinar os professores responsáveis",prazo:"Até 7 dias após o kickoff",
+  run:e=>{const im=e.impl||{};return im.kickoff&&!im.treinamento?[{c:"",t:"Treinar os professores responsáveis",w:"Kickoff em "+fmt(im.kickoff)+".",p:prazoEtapa(e,"treinamento"),r:"CS"}]:[]}},
+ {id:"cadastro",g:"Implantação",impl:1,pri:1,n:"Cadastro pronto no prazo operacional",gat:"Cadastro incompleto a 7 dias do prazo de 30 dias ou da primeira aula",acao:"Cobrar o cadastro: 100% dos professores e 70% dos alunos",prazo:"30 dias corridos após a assinatura, sempre antes da primeira aula",
+  run:e=>{const im=e.impl||{};if(im.cadastro||!e.dataAssinatura)return[];const p1=prazoEtapa(e,"cadastro"),p2=(e.calendario||{}).primeiraAulaAgendada;const p=p2&&p2<p1?p2:p1;return days(p)>=-7?[{c:"",t:"Garantir o cadastro de professores e alunos",w:"Meta: 100% dos professores responsáveis e 70% dos alunos contratados até "+fmt(p)+".",p,r:"Escola + CS"}]:[]}},
+ {id:"primeiraaula",g:"Implantação",impl:1,pri:1,n:"Acompanhamento da primeira aula",gat:"Primeira aula agendada e não acompanhada",acao:"Acompanhar a aula e registrar o marco (a escola passa para Adoção)",prazo:"Data da primeira aula",
+  run:e=>{const k=e.calendario||{};return k.primeiraAulaAgendada&&!(e.impl||{}).primeiraAula&&days(k.primeiraAulaAgendada)>=-3?[{c:"",t:"Acompanhar a primeira aula",w:"Agendada para "+fmt(k.primeiraAulaAgendada)+". Ao registrar, a escola passa para Adoção.",p:k.primeiraAulaAgendada,r:"CS"}]:[]}},
+ {id:"csat",g:"Pesquisas",pri:2,n:"CSAT após a primeira aula",gat:"Primeira aula acompanhada e sem CSAT",acao:"Enviar o CSAT (uma pergunta, 1 a 5) a professores e ponto focal",prazo:"2 dias úteis após a primeira aula",pausa:1,
+  run:e=>{const pa=(e.impl||{}).primeiraAula;return pa&&!(e.csat&&e.csat.nota)?[{c:"",t:"Enviar o CSAT da primeira aula",w:"Respondem os professores e o ponto focal que participaram da aula.",p:bizAdd(pa,2),r:"CS"}]:[]}},
+ {id:"nps",g:"Pesquisas",pri:2,n:"NPS 3 meses após a primeira aula",gat:"90 dias da primeira aula e sem NPS",acao:"Enviar o NPS ao decisor e ao ponto focal, separado dos professores",prazo:"90 dias após a primeira aula",pausa:1,
+  run:e=>{const pa=(e.impl||{}).primeiraAula;return pa&&days(pa)>=83&&!(e.nps&&e.nps.nota!=null&&e.nps.nota!=="")?[{c:"",t:"Enviar o NPS de 3 meses",w:"Primeira aula em "+fmt(pa)+". Respondem o decisor e o ponto focal.",p:addD(pa,90),r:"CS"}]:[]}},
+ {id:"adocao",g:"Adoção",pri:1,n:"Contatos após as aulas 2, 4 e 6",gat:"Escola em Adoção atinge a aula 2, 4 ou 6",acao:"Contato com o ponto focal sobre o andamento das aulas",prazo:"2 dias úteis depois de atingir a aula",pausa:1,
+  run:e=>{if(fase(e)!=="Adoção")return[];const a=+((e.uso||{}).aulasAplicadas)||0;return[6,4,2].filter(n=>a>=n).slice(0,1).map(n=>({c:"aula"+n,t:"Contato com o ponto focal após a aula "+n,w:"A escola já aplicou "+a+" aulas. Entender como foram e o que travou.",p:bizAdd(today(),2),r:"CS",fixo:1}))}},
+ {id:"adocaofim",g:"Adoção",pri:2,n:"Saída da Adoção",gat:"4 semanas ou mais em Adoção com o Health Score Saudável; ou 8 semanas sem ficar Saudável",acao:"Mover para Acompanhamento, ou tratar como Em risco",prazo:"Na semana em que acontecer",
+  run:e=>{if(fase(e)!=="Adoção"||!e.faseDesde)return[];const h=health(e),c=cfg(),d=days(e.faseDesde);
+   if(h.st==="Saudável"&&d>=28)return[{c:"ok",t:"Confirmar 4 semanas Saudável e mover para Acompanhamento",w:"Em Adoção desde "+fmt(e.faseDesde)+" e com o Health Score Saudável.",p:bizAdd(today(),3),r:"CS",fixo:1}];
+   if(d>7*c.adocaoSemanas&&h.st!=="Saudável")return[{c:"risco",t:"Adoção vencida: escola vai para Em risco",w:"Mais de "+c.adocaoSemanas+" semanas letivas em Adoção sem ficar Saudável. Montar plano de recuperação.",p:bizAdd(today(),3),r:"CS",fixo:1}];return[]}},
+ {id:"atencao",g:"Health Score",semImpl:1,pri:2,n:"Alerta de Atenção",gat:"Health Score entre 40 e 69",acao:"Contato com o ponto focal e plano de ação registrado",prazo:"Até 5 dias úteis",pausa:1,
+  run:e=>health(e).st==="Atenção"?[{c:mes(),t:"Contato com o ponto focal e plano de ação (Atenção)",w:"Health Score "+health(e).score+".",p:bizAdd(today(),5),r:"CS",fixo:1}]:[]},
+ {id:"risco",g:"Health Score",semImpl:1,pri:2,n:"Alerta de Em risco",gat:"Health Score abaixo de 40 ou evento crítico",acao:"Reunião com o ponto focal e, se necessário, com o decisor",prazo:"Até 3 dias úteis",pausa:1,
+  run:e=>{const h=health(e);return h.st==="Em risco"?[{c:mes(),t:"Reunião com o ponto focal (Em risco)",w:(h.cr.length?h.cr.join("; "):"Health Score "+h.score)+".",p:bizAdd(today(),3),r:"CS",fixo:1}]:[]}},
+ {id:"detrator",g:"Health Score",pri:2,n:"Retorno a detrator de NPS",gat:"NPS de 0 a 6",acao:"Retorno ao respondente para entender o motivo",prazo:"Até 48 horas",
+  run:e=>e.nps&&e.nps.nota!==""&&e.nps.nota!=null&&+e.nps.nota<=6?[{c:e.nps.data||"x",t:"Retorno ao detrator de NPS ("+e.nps.nota+")",w:"Respondente: "+(e.nps.papel||"não informado")+".",p:addD(e.nps.data||today(),2),r:"CS",fixo:1}]:[]},
+ {id:"troca",g:"Health Score",pri:2,n:"Troca de responsável na escola",gat:"Troca do ponto focal ou do professor responsável sinalizada",acao:"Apresentar a plataforma ao novo responsável e oferecer treinamento",prazo:"Até 3 dias úteis",
+  run:e=>e.trocaEm&&!lastInt(e.id,i=>i.data>=e.trocaEm)?[{c:e.trocaEm,t:"Contato com o novo responsável",w:"Troca sinalizada em "+fmt(e.trocaEm)+".",p:bizAdd(e.trocaEm,3),r:"CS"}]:[]},
+ {id:"resultados",g:"Acompanhamento",pri:2,n:"Reuniões de resultados",gat:"Fim do bimestre ou trimestre sem reunião de resultados",acao:"Reunião de resultados com o ponto focal (decisor ao menos 1 vez por semestre)",prazo:"60 dias (bimestral) ou 90 dias (trimestral) desde a última",pausa:1,
+  run:e=>{if(!["Acompanhamento","Conclusão e renovação"].includes(fase(e)))return[];const k=e.calendario||{};const lim=k.organizacao==="Trimestral"?90:60;const l=lastInt(e.id,i=>i.tipo==="Reunião de resultados")||e.faseDesde;return l&&days(l)>=lim?[{c:l,t:"Reunião de resultados ("+(k.organizacao||"Bimestral").toLowerCase()+")",w:"Última em "+fmt(l)+". Pauta: uso, progresso, objetivos da escola, boas práticas e plano de ação.",p:bizAdd(today(),5),r:"CS",fixo:1}]:[]}},
+ {id:"plantao",g:"Acompanhamento",pri:3,n:"Plantões de dúvidas",gat:"Intervalo do plantão da escola vencido",acao:"Plantão de dúvidas, pode ser coletivo",prazo:"Bimestral, trimestral ou conforme a necessidade",pausa:1,
+  run:e=>{if(!["Adoção","Acompanhamento"].includes(fase(e)))return[];const f=(e.calendario||{}).plantao||"Bimestral";if(f==="Conforme a necessidade")return[];const lim=f==="Trimestral"?90:60;const l=lastInt(e.id,i=>i.tipo==="Plantão de dúvidas")||(e.impl||{}).primeiraAula;return l&&days(l)>=lim?[{c:l,t:"Plantão de dúvidas ("+f.toLowerCase()+")",w:"Último plantão ou primeira aula em "+fmt(l)+".",p:bizAdd(today(),5),r:"CS",fixo:1}]:[]}},
+ {id:"janela",g:"Renovação",pri:2,n:"Janela de decisão da escola",gat:"Faltam 60 dias para a escola decidir os parceiros do próximo ano",acao:"Mover para Conclusão e renovação e marcar a reunião de encerramento do ciclo",prazo:"60 dias antes da decisão da escola",
+  run:e=>{const d=(e.calendario||{}).decisaoParceiros;return d&&days(today(),d)<=60&&days(today(),d)>=0&&fase(e)!=="Conclusão e renovação"&&!["Renovado","Não renovado"].includes((e.renovacao||{}).status)?[{c:d,t:"Iniciar Conclusão e renovação",w:"A escola decide os parceiros em "+fmt(d)+". Reunião de resultados e encerramento antes dessa data.",p:bizAdd(today(),5),r:"CS"}]:[]}},
+ {id:"regua",g:"Renovação",pri:2,n:"Régua de renovação 60 e 30 dias",gat:"60 e 30 dias antes do vencimento",acao:"Enviar a proposta (60 dias); fechar e atualizar os dados contratuais (30 dias); assinar pelo Clicksign",prazo:"60 e 30 dias antes do vencimento",
+  run:e=>{const r=e.renovacao||{};if(!r.vencimento||["Renovado","Não renovado"].includes(r.status))return[];const d=days(today(),r.vencimento),o=[];
+   if(d<=60&&(r.status||"Em aberto")==="Em aberto")o.push({c:"60:"+r.vencimento,t:"Enviar a proposta de renovação",w:"Vencimento em "+fmt(r.vencimento)+" ("+d+" dias).",p:addD(r.vencimento,-60),r:"CS"});
+   if(d<=30&&!["Em assinatura"].includes(r.status))o.push({c:"30:"+r.vencimento,t:"Fechar a renovação e atualizar os dados contratuais",w:"Vencimento em "+fmt(r.vencimento)+" ("+d+" dias). Atendimento personalizado e assinatura pelo Clicksign.",p:addD(r.vencimento,-30),r:"CS"});return o}},
+ {id:"saida",g:"Renovação",pri:3,n:"Saída do cliente e reconquista",gat:"Contrato não renovado",acao:"Conversa de saída e motivo padronizado; contato de reconquista após 6 meses",prazo:"Na saída e 6 meses depois",
+  run:e=>{const r=e.renovacao||{},s=e.saida||{};if(r.status!=="Não renovado")return[];const o=[];if(!s.motivo)o.push({c:"motivo",t:"Conversa de saída com o decisor e motivo registrado",w:"Lista padronizada: preço, baixo uso, troca de gestão, orçamento, concorrente ou outro.",p:bizAdd(s.em||today(),5),r:"CS"});
+   if(s.em&&days(s.em)>=175)o.push({c:"reconquista",t:"Contato de reconquista",w:"Saída em "+fmt(s.em)+". Motivo: "+(s.motivo||"não registrado")+".",p:addD(s.em,182),r:"CS"});return o}}];
+const ROT=Object.fromEntries(ROTINAS.map(r=>[r.id,r]));
+const mes=()=>today().slice(0,7);
+const rotAtiva=id=>((cfg().rotinas||{})[id]||{}).ativa!==false;
+const keyOf=(rid,eid,c)=>("a_"+rid+"_"+eid+"_"+c).replace(/[^A-Za-z0-9_-]/g,"-");
+function avaliar(){const out={};ativas().forEach(e=>{const pz=emPausa(e);ROTINAS.forEach(r=>{if(!rotAtiva(r.id))return;if(pz&&r.pausa)return;if(r.impl&&fase(e)!=="Implantação")return;if(r.semImpl&&fase(e)==="Implantação")return;let l=[];try{l=r.run(e)||[]}catch(x){console.error(r.id,x)}l.forEach(t=>{const id=keyOf(r.id,e.id,t.c);out[id]={...t,regra:r.id,escolaId:e.id}})})});return out}
+let motorT=null,motorBusy=false;
+function agendarMotor(){clearTimeout(motorT);motorT=setTimeout(motor,1500)}
+async function motor(manual){if(!db||motorBusy||loaded.size<COLLS.length)return;motorBusy=true;let novas=0,resolv=0,reab=0;
+  try{const want=avaliar();const T=today();
+   for(const[id,t]of Object.entries(want)){const cur=S.tarefas[id];
+    if(!cur){novas++;await write("tarefas",id,{origem:"auto",regra:t.regra,escolaId:t.escolaId,titulo:t.t,porque:t.w,resp:t.r,prazo:t.p||T,status:"aberta",criadaEm:T},true)}
+    else if(cur.status==="resolvida"){reab++;await write("tarefas",id,{status:"aberta",porque:t.w,prazo:t.fixo?cur.prazo:(t.p||cur.prazo)})}}
+   for(const[id,t]of Object.entries(S.tarefas)){if(t.origem==="auto"&&t.status==="aberta"&&!want[id]&&S.escolas[t.escolaId]){resolv++;await write("tarefas",id,{status:"resolvida",resolvidaEm:T})}}
+   if(novas||resolv||reab||manual){const eid="x"+Date.now().toString(36);await write("execucoes",eid,{em:new Date().toISOString(),por:ME.name||null,novas,resolvidas:resolv,reabertas:reab,manual:!!manual},true);
+    Object.keys(S.execucoes).sort().slice(0,-30).forEach(k=>del("execucoes",k))}
+   if(manual)toast(`Rotinas executadas: ${novas} novas, ${resolv} resolvidas, ${reab} reabertas.`)}
+  catch(x){console.error(x)}finally{motorBusy=false}}
+
+/* ============ NAVEGAÇÃO ============ */
+const NAV=[["visao","Visão geral"],["implantacao","Implantações"],["escolas","Escolas"],["tarefas","Tarefas"],["rotinas","Rotinas automáticas"]];
+function route(){const h=(location.hash||"#visao").slice(1);if(h.startsWith("escola-"))return{v:"escola",id:h.slice(7)};return{v:NAV.some(n=>n[0]===h)?h:"visao"}}
+function abertas(){return Object.entries(S.tarefas).map(([id,t])=>({...t,id})).filter(t=>t.status==="aberta"&&S.escolas[t.escolaId])}
+function renderNav(){const r=route();const late=abertas().filter(t=>t.prazo<=today()).length;
+  $("#nav").innerHTML=NAV.map(([k,l])=>`<a class="nav ${r.v===k||(r.v==="escola"&&k==="escolas")?"on":""}" href="#${k}">${l}${k==="tarefas"&&late?`<b title="Vencidas ou para hoje">${late}</b>`:""}</a>`).join("")}
+let pending=false;
+function render(){renderNav();const m=$("#main");if(!booted)return;
+  if(!db){m.innerHTML=`<div class="top"><div><h1>Painel CS 2027</h1><p class="lead">O banco de dados não está disponível nesta visualização. Abra o painel pelo link publicado no claude.ai, com a sua conta, para ver e editar os dados.</p></div></div>`;return}
+  if(loaded.size<COLLS.length){m.innerHTML='<div class="empty">Carregando dados…</div>';return}
+  const r=route();const V={visao:vVisao,implantacao:vImpl,escolas:vEscolas,tarefas:vTarefas,rotinas:vRotinas,escola:()=>vEscola(r.id)};
+  try{m.innerHTML=V[r.v]()}catch(x){console.error(x);m.innerHTML=`<div class="banner">Não foi possível montar esta tela: ${esc(x.message)}</div>`}}
+function soon(){const a=document.activeElement;if(a&&a.matches&&a.matches("input:not([type=checkbox]),textarea,select")&&a.closest("#main,#modal")){pending=true;return}requestAnimationFrame(render)}
+document.addEventListener("focusout",()=>{if(pending){pending=false;setTimeout(()=>{const a=document.activeElement;if(a&&a.matches&&a.matches("input:not([type=checkbox]),textarea,select"))pending=true;else render()},30)}});
+
+/* ============ TELAS ============ */
+const dueChip=p=>{if(!p)return'<span class="faint">sem prazo</span>';const d=days(today(),p);return`<span class="due ${d<0?"late":d<=2?"soon":""}">${fmt(p)}${d<0?" · "+(-d)+(d===-1?" dia":" dias")+" de atraso":d===0?" · hoje":""}</span>`};
+function taskRow(t,showSchool){const e=S.escolas[t.escolaId]||{};const R=ROT[t.regra];
+  return`<div class="task"><input type="checkbox" class="tk" data-done="${t.id}" aria-label="Concluir tarefa" style="width:20px;height:20px;margin-top:3px;accent-color:var(--ok)">
+  <div style="flex:1"><div class="t">${esc(t.titulo)}</div><div class="w">${showSchool?`<a href="#escola-${esc(t.escolaId)}">${esc(e.nome||"")}</a> · `:""}${esc(t.porque||"")}</div>
+  <div class="small faint">${t.origem==="auto"?"Rotina: "+esc(R?R.n:t.regra):"Tarefa manual"} · ${esc(t.resp||"")}</div></div>
+  <div style="text-align:right">${dueChip(t.prazo)}<div class="row" style="justify-content:flex-end;margin-top:4px;gap:4px"><button class="btn sm ghost" data-adiar="${t.id}">Adiar</button><button class="btn sm ghost" data-disp="${t.id}">Dispensar</button></div></div></div>`}
+
+function vVisao(){const es=ativas(),T=today();const hs=es.map(e=>({e,h:health(e)}));
+  const dist={Saudável:0,Atenção:0,"Em risco":0,sem:0};hs.forEach(x=>dist[x.h.st||"sem"]++);
+  const impl=es.filter(e=>fase(e)==="Implantação");const implLate=impl.filter(e=>ETAPAS.some(s=>!(e.impl||{})[s.k]&&prazoEtapa(e,s.k)&&prazoEtapa(e,s.k)<T)&&!emPausa(e));
+  const done=es.filter(e=>(e.impl||{}).cadastro&&e.dataAssinatura);const noPrazo=done.filter(e=>days(e.dataAssinatura,e.impl.cadastro)<=cfg().prazoCadastro);
+  const ab=abertas();const venc=ab.filter(t=>t.prazo<T),hoje=ab.filter(t=>t.prazo===T);
+  const ren=es.filter(e=>(e.renovacao||{}).vencimento&&!["Renovado","Não renovado"].includes(e.renovacao.status)&&days(T,e.renovacao.vencimento)<=90).sort((a,b)=>a.renovacao.vencimento.localeCompare(b.renovacao.vencimento));
+  const n=es.length||1;
+  return`<div class="top"><div><h1>${implLate.length?implLate.length+(implLate.length>1?" implantações atrasadas":" implantação atrasada")+", "+(venc.length+hoje.length)+" tarefas para hoje":(venc.length+hoje.length)+" tarefas para hoje"}</h1><p class="lead">Carteira de ${es.length} escolas no modelo de jornada 2027. As rotinas automáticas leem os dados das escolas e criam as tarefas com prazo.</p></div><div class="row">${btnHS()}<a class="btn pri" href="#tarefas">Abrir tarefas</a></div></div>${hsBarra()}
+  ${es.length?"":`<div class="banner"><b>Painel novo, ainda sem escolas.</b> Cadastre a primeira escola com a data de assinatura do contrato: a rotina de passagem do Comercial já começa a contar.</div>`}
+  <div class="kpis"><div class="kpi"><div class="k">Em implantação</div><div class="v">${impl.length}</div><div class="s">${implLate.length} com etapa atrasada</div></div>
+   <div class="kpi"><div class="k">Cadastro no prazo de ${cfg().prazoCadastro} dias</div><div class="v">${done.length?Math.round(noPrazo.length/done.length*100)+"%":"—"}</div><div class="s">${noPrazo.length} de ${done.length} escolas cadastradas</div></div>
+   <div class="kpi"><div class="k">Health Score</div><div class="bar" style="margin:12px 0 8px"><span style="width:${dist["Saudável"]/n*100}%;background:var(--ok)"></span><span style="width:${dist["Atenção"]/n*100}%;background:var(--sun)"></span><span style="width:${dist["Em risco"]/n*100}%;background:var(--bad)"></span></div><div class="s">${dist["Saudável"]} saudáveis, ${dist["Atenção"]} em atenção, ${dist["Em risco"]} em risco</div></div>
+   <div class="kpi"><div class="k">Tarefas abertas</div><div class="v" style="color:${venc.length?"var(--bad)":"inherit"}">${ab.length}</div><div class="s">${venc.length} vencidas, ${hoje.length} para hoje</div></div></div>
+  <div class="grid g4" style="margin-top:16px">${FASES.map(f=>{const l=es.filter(e=>fase(e)===f);return`<a class="panel" href="#escolas" data-fase="${esc(f)}" style="text-decoration:none;color:inherit"><div class="small muted" style="font-weight:600">${f}</div><div style="font-size:30px;font-weight:800">${l.length}</div><div class="small faint">${f==="Implantação"?"contrato até a primeira aula":f==="Adoção"?"até 4 semanas Saudável (máx. "+cfg().adocaoSemanas+")":f==="Acompanhamento"?"reuniões de resultados e plantões":"resultados, régua 60/30 e assinatura"}</div></a>`}).join("")}</div>
+  <div class="grid gm" style="margin-top:16px"><div class="panel"><div class="row" style="margin-bottom:4px"><h2 style="margin:0">Fila de hoje</h2><span class="sp"></span><a href="#tarefas" class="small">Ver todas</a></div>
+    ${[...venc,...hoje].sort((a,b)=>a.prazo.localeCompare(b.prazo)).slice(0,8).map(t=>taskRow(t,1)).join("")||'<div class="empty">Nada vencido ou para hoje.</div>'}</div>
+   <div class="stack"><div class="panel"><h2>Implantações atrasadas</h2>${implLate.map(e=>{const s=etapaAtual(e);return`<div class="task"><div style="flex:1"><a href="#escola-${esc(e.id)}" class="t">${esc(e.nome)}</a><div class="w">${s?esc(s.n)+" · prazo "+fmt(prazoEtapa(e,s.k)):""}</div></div><span class="chip bad">${days(e.dataAssinatura)} dias</span></div>`}).join("")||'<div class="empty">Todas no prazo.</div>'}</div>
+   <div class="panel"><h2>Renovações em até 90 dias</h2>${ren.map(e=>`<div class="task"><div style="flex:1"><a href="#escola-${esc(e.id)}" class="t">${esc(e.nome)}</a><div class="w">${esc(e.renovacao.status||"Em aberto")} · ${brl(e.acv)}</div></div>${dueChip(e.renovacao.vencimento)}</div>`).join("")||'<div class="empty">Nenhuma renovação nos próximos 90 dias.</div>'}</div></div></div>`}
+
+function vImpl(){const es=ativas().filter(e=>fase(e)==="Implantação"||UI.implTodas);const T=today();
+  return`<div class="top"><div><h1>Implantações</h1><p class="lead">Cada coluna é uma etapa da fase 1, com o prazo do documento 2027. Clique numa etapa para marcar como feita hoje (ou desfazer). Verde: feita. Amarelo: vence em até 2 dias. Vermelho: atrasada.</p></div><div class="row"><label class="check small"><input type="checkbox" id="implTodas" ${UI.implTodas?"checked":""}> Mostrar escolas de outras fases</label>${btnHS(1)}</div></div>${hsBarra()}
+  <div class="panel flat"><div class="scroll"><table class="matrix"><thead><tr><th>Escola</th>${ETAPAS.map(s=>`<th style="text-align:center" title="${esc(s.d)}">${s.n}<div class="faint" style="font-weight:500">${s.resp}</div></th>`).join("")}<th class="num">Dias</th></tr></thead><tbody>
+  ${es.map(e=>{const im=e.impl||{};return`<tr><td><a href="#escola-${esc(e.id)}"><b>${esc(e.nome)}</b></a><div class="small faint">Assinado em ${fmt(e.dataAssinatura)}${emPausa(e)?" · pausa letiva":""}</div></td>${ETAPAS.map(s=>{const p=prazoEtapa(e,s.k);const d=im[s.k];const cls=d?"done":!p?"wait":p<T?"late":days(T,p)<=2?"soon":"";
+    return`<td><button class="cell ${cls}" data-etapa="${esc(e.id)}|${s.k}" aria-label="${esc(s.n)} de ${esc(e.nome)}">${d?"✓ "+fmt(d).slice(0,5):p?(p<T?"Atrasada":"Até "+fmt(p).slice(0,5)):"Aguarda"}${!d&&s.k==="primeiraAula"&&!p?"<small>sem data</small>":""}</button></td>`}).join("")}
+    <td class="num"><b>${e.dataAssinatura?days(e.dataAssinatura):"—"}</b><div class="small faint">de ${cfg().prazoCadastro}</div></td></tr>`}).join("")||`<tr><td colspan="${ETAPAS.length+2}" class="empty">Nenhuma escola em implantação.</td></tr>`}</tbody></table></div></div>
+  <p class="small faint">Prazos: passagem em 1 dia útil após a assinatura; solicitação do ambiente em 1 dia útil; liberação em 3 dias úteis; boas-vindas no dia seguinte; kickoff em 7 dias; treinamento em 7 dias após o kickoff; cadastro pronto em ${cfg().prazoCadastro} dias corridos; primeira aula na data combinada no kickoff. Ao marcar a primeira aula, a escola passa para Adoção.</p>`}
+
+function vEscolas(){const F=UI.f;let es=escolas();if(F.q)es=es.filter(e=>(e.nome||"").toLowerCase().includes(F.q.toLowerCase()));if(F.fase)es=es.filter(e=>fase(e)===F.fase);if(F.st)es=es.filter(e=>(health(e).st||"sem")===F.st);if(F.cs)es=es.filter(e=>e.cs===F.cs);
+  const c=cfg();return`<div class="top"><div><h1>Escolas</h1><p class="lead">${es.length} de ${Object.keys(S.escolas).length} escolas. As escolas entram pelo HubSpot quando o contrato é assinado.</p></div><div class="row"><button class="btn ghost sm" data-act="nova" title="Para piloto, cortesia ou teste">Cadastrar fora do HubSpot</button>${btnHS(1)}</div></div>${hsBarra()}
+  <div class="row" style="margin-bottom:14px"><input class="inp" style="max-width:300px" placeholder="Buscar escola" data-uf="q" value="${esc(F.q||"")}"><select class="inp" style="width:auto" data-uf="fase">${opts(FASES,F.fase,"Todas as fases")}</select><select class="inp" style="width:auto" data-uf="st">${opts(["Saudável","Atenção","Em risco","sem"],F.st,"Todo Health Score")}</select><select class="inp" style="width:auto" data-uf="cs">${opts(c.equipe,F.cs,"Todo o time")}</select></div>
+  <div class="panel flat"><div class="scroll"><table><thead><tr><th>Escola</th><th>Fase</th><th>Health Score</th><th>Próxima tarefa</th><th>Vencimento</th><th class="num">ACV</th></tr></thead><tbody>
+  ${es.map(e=>{const h=health(e);const nt=tarefasOf(e.id).filter(t=>t.status==="aberta").sort((a,b)=>(a.prazo||"").localeCompare(b.prazo||""))[0];return`<tr class="click" data-go="escola-${esc(e.id)}"><td><b>${esc(e.nome)}</b><div class="small faint">${esc([e.plano,e.cs].filter(Boolean).join(" · "))}</div></td><td>${esc(fase(e))}${emPausa(e)?' <span class="chip info">pausa</span>':""}</td><td>${stChip(h)}</td><td style="max-width:280px">${nt?esc(nt.titulo)+"<div>"+dueChip(nt.prazo)+"</div>":'<span class="faint">Nenhuma</span>'}</td><td>${fmt((e.renovacao||{}).vencimento)}</td><td class="num">${brl(e.acv)}</td></tr>`}).join("")||'<tr><td colspan="6" class="empty">Nenhuma escola.</td></tr>'}</tbody></table></div></div>`}
+
+function vTarefas(){const F=UI.tf;let l=Object.entries(S.tarefas).map(([id,t])=>({...t,id})).filter(t=>S.escolas[t.escolaId]);
+  if(F.st)l=l.filter(t=>t.status===F.st);if(F.r)l=l.filter(t=>t.resp===F.r);if(F.rg)l=l.filter(t=>t.regra===F.rg);
+  l.sort((a,b)=>(a.prazo||"9").localeCompare(b.prazo||"9"));const T=today();
+  const grp=F.st==="aberta"?[["Vencidas",l.filter(t=>t.prazo<T)],["Hoje",l.filter(t=>t.prazo===T)],["Próximos 7 dias",l.filter(t=>t.prazo>T&&t.prazo<=addD(T,7))],["Mais adiante",l.filter(t=>t.prazo>addD(T,7))]]:[["",l]];
+  const resps=[...new Set(Object.values(S.tarefas).map(t=>t.resp).filter(Boolean))];
+  return`<div class="top"><div><h1>Tarefas</h1><p class="lead">Criadas pelas rotinas automáticas ou à mão. Concluir registra quem fez e quando; uma tarefa automática que deixa de valer (por exemplo, a etapa foi marcada) é resolvida sozinha.</p></div><button class="btn pri" data-act="novaTarefa">Nova tarefa</button></div>
+  <div class="row" style="margin-bottom:14px"><select class="inp" style="width:auto" data-tf="st">${opts([{v:"aberta",l:"Abertas"},{v:"feita",l:"Concluídas"},{v:"resolvida",l:"Resolvidas pela rotina"},{v:"dispensada",l:"Dispensadas"}],F.st,"Todas")}</select><select class="inp" style="width:auto" data-tf="r">${opts(resps,F.r,"Todo responsável")}</select><select class="inp" style="width:auto" data-tf="rg">${opts(ROTINAS.map(r=>({v:r.id,l:r.n})),F.rg,"Todas as rotinas")}</select></div>
+  <div class="stack">${grp.map(([n,g])=>g.length||!n?`<div class="panel">${n?`<h2>${n} <span class="faint">${g.length}</span></h2>`:""}${g.map(t=>F.st==="aberta"?taskRow(t,1):`<div class="task"><div style="flex:1"><div class="t">${esc(t.titulo)}</div><div class="w"><a href="#escola-${esc(t.escolaId)}">${esc((S.escolas[t.escolaId]||{}).nome||"")}</a> · ${esc(t.status)}${t.feitaEm?" em "+fmt(t.feitaEm):t.resolvidaEm?" em "+fmt(t.resolvidaEm):""}${t.feitaPor?" por "+esc(t.feitaPor):""}</div></div>${t.status!=="aberta"?`<button class="btn sm" data-reabrir="${t.id}">Reabrir</button>`:""}</div>`).join("")||'<div class="empty">Nenhuma tarefa.</div>'}</div>`:"").join("")}</div>`}
+
+function vRotinas(){const c=cfg();const all=Object.values(S.tarefas);const ex=Object.entries(S.execucoes).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,8);const grupos=[...new Set(ROTINAS.map(r=>r.g))];
+  return`<div class="top"><div><h1>Rotinas automáticas</h1><p class="lead">As automações da seção 12 do documento. Cada rotina lê os dados das escolas sempre que alguém abre o painel ou muda um dado, cria a tarefa com prazo e responsável, e resolve sozinha a tarefa que deixou de valer. Rotinas marcadas com pausa param durante férias e recessos.</p></div><button class="btn sun" data-act="rodar">Executar agora</button></div>
+  <div class="grid gm"><div class="stack">${grupos.map(g=>`<div class="panel"><h2>${g}</h2>${ROTINAS.filter(r=>r.g===g).map(r=>{const on=rotAtiva(r.id);const ab=all.filter(t=>t.regra===r.id&&t.status==="aberta").length,fe=all.filter(t=>t.regra===r.id&&(t.status==="feita"||t.status==="resolvida")).length;
+   return`<div class="rule"><label class="sw" title="${on?"Desligar":"Ligar"} a rotina"><input type="checkbox" data-rot="${r.id}" ${on?"checked":""} aria-label="Rotina ${esc(r.n)} ligada"><i></i></label>
+    <div><div class="row" style="gap:6px"><b>${esc(r.n)}</b><span class="chip ${r.pri===1?"sunc":"info"}">Prioridade ${r.pri}</span>${r.pausa?'<span class="chip">para na pausa letiva</span>':""}</div>
+    <div class="small"><span class="muted">Gatilho:</span> ${esc(r.gat)}</div><div class="small"><span class="muted">Ação:</span> ${esc(r.acao)}</div><div class="small"><span class="muted">Prazo:</span> ${esc(r.prazo)}</div></div>
+    <div class="rc" style="text-align:right"><a href="#tarefas" data-rg="${r.id}" class="small"><b>${ab}</b> abertas</a><div class="small faint">${fe} concluídas</div></div></div>`}).join("")}</div>`).join("")}</div>
+  <div class="stack"><div class="panel"><h2>Últimas execuções</h2>${ex.map(([,x])=>`<div class="task"><div style="flex:1"><div class="t">${new Date(x.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}${x.manual?" · manual":""}</div><div class="w">${x.novas} novas · ${x.resolvidas} resolvidas · ${x.reabertas} reabertas${x.por?" · "+esc(x.por):""}</div></div></div>`).join("")||'<div class="empty">Nenhuma execução ainda.</div>'}</div>
+   <div class="panel"><h2>Parâmetros</h2><div class="fields">
+    <div class="f"><label>Prazo do cadastro (dias corridos)</label><input class="inp" type="number" data-cfg="prazoCadastro" value="${c.prazoCadastro}"></div>
+    <div class="f"><label>Prazo da Adoção (semanas)</label><input class="inp" type="number" data-cfg="adocaoSemanas" value="${c.adocaoSemanas}"></div>
+    <div class="f"><label>Saudável a partir de</label><input class="inp" type="number" data-cfg="faixas.saudavel" value="${c.faixas.saudavel}"></div>
+    <div class="f"><label>Atenção a partir de</label><input class="inp" type="number" data-cfg="faixas.atencao" value="${c.faixas.atencao}"></div></div>
+    <h3 style="margin-top:16px">Pesos do Health Score <span class="faint small">(somam ${Object.values(c.pesos).reduce((a,b)=>a+ +b,0)})</span></h3><div class="fields">${[["uso","Uso"],["progresso","Progresso"],["relac","Relacionamento"],["nps","NPS"],["csat","CSAT"]].map(([k,l])=>`<div class="f"><label>${l}</label><input class="inp" type="number" data-cfg="pesos.${k}" value="${c.pesos[k]}"></div>`).join("")}</div>
+    <p class="small faint">Indicador sem dado fica fora do cálculo e o peso é redistribuído entre os preenchidos.</p>
+    <div class="f" style="margin-top:12px"><label>Time de CS (um nome por linha)</label><textarea class="inp" data-cfglist="equipe">${esc(c.equipe.join("\n"))}</textarea></div></div></div></div>`}
+
+function vEscola(id){const e0=S.escolas[id];if(!e0)return`<a href="#escolas">‹ Escolas</a><div class="empty">Escola não encontrada.</div>`;const e={...e0,id};const h=health(e);const tab=UI.tab||"geral";
+  const TABS=[["geral","Visão geral"],["impl","Implantação"],["pessoas","Pessoas e calendário"],["saude","Uso e Health Score"],["renov","Renovação"],["hist","Histórico"]];
+  const head=`<a href="#escolas" class="small">‹ Escolas</a><div class="top" style="margin-top:8px"><div><h1>${esc(e.nome)}</h1><div class="row" style="margin-top:10px;gap:6px">${stChip(h)}<span class="chip sunc">${esc(fase(e))}${e.faseDesde?" desde "+fmt(e.faseDesde):""}</span>${emPausa(e)?'<span class="chip info">Pausa letiva</span>':""}${e.cs?`<span class="chip">${esc(e.cs)}</span>`:""}</div></div>
+   <div class="row"><select class="inp" style="width:auto" data-b="fase" aria-label="Fase">${opts(FASES,fase(e))}</select><button class="btn" data-int="${esc(id)}">Registrar interação</button></div></div>
+   <div class="tabs">${TABS.map(([k,l])=>`<button class="${tab===k?"on":""}" data-tab="${k}">${l}</button>`).join("")}</div>`;
+  const HB=e.hubspot&&(e.hubspot.ids||[]).length?e.hubspot:null;const RO=(l,v)=>`<div class="f"><label>${l}</label><div class="inp" style="background:transparent;border-style:dashed">${esc(v??"—")}</div></div>`;
+  const B=(p,l,t,attrs)=>`<div class="f"><label>${l}</label><input class="inp" ${t?`type="${t}"`:""} data-b="${p}" value="${esc(get(e,p)??"")}" ${attrs||""}></div>`;
+  const Sel=(p,l,list,empty)=>`<div class="f"><label>${l}</label><select class="inp" data-b="${p}">${opts(list,get(e,p),empty??"—")}</select></div>`;
+  const ts=tarefasOf(id).filter(t=>t.status==="aberta").sort((a,b)=>(a.prazo||"").localeCompare(b.prazo||""));
+  let body="";
+  if(tab==="geral")body=`<div class="grid gm"><div class="stack"><div class="panel"><h2>Tarefas abertas <span class="faint">${ts.length}</span></h2>${ts.map(t=>taskRow(t)).join("")||'<div class="empty">Nenhuma tarefa aberta.</div>'}</div>
+    <div class="panel"><h2>Dados da escola</h2><div class="fields">${HB?RO("Nome",e.nome)+RO("CS responsável",e.cs)+RO("ACV (R$)",e.acv!=null?Number(e.acv).toLocaleString("pt-BR"):null)+RO("Assinatura do contrato",fmt(e.dataAssinatura))+RO("Etapa no HubSpot",HS_ETAPA[HB.etapa]||HB.etapa):B("nome","Nome")+Sel("cs","CS responsável",cfg().equipe)+B("acv","ACV (R$)","number")+B("dataAssinatura","Assinatura do contrato","date")}${B("plano","Plano")}${B("series","Séries")}${B("alunosContratados","Alunos contratados","number")}</div>${HB?`<p class="small faint" style="margin-top:10px">Nome, CS, ACV e assinatura vêm do HubSpot. Para corrigir, edite o negócio lá e clique em Atualizar HubSpot. ${HB.dealId?`<a href="${esc(hsUrl(HB.dealId))}" target="_blank" rel="noopener">Abrir negócio no HubSpot ↗</a>`:""}</p>`:`<p class="small faint" style="margin-top:10px">Escola cadastrada fora do HubSpot.</p>`}
+    <div class="f" style="margin-top:12px"><label>Objetivos da escola (confirmados no kickoff)</label><textarea class="inp" data-b="objetivos">${esc(e.objetivos||"")}</textarea></div>
+    <div class="f" style="margin-top:12px"><label>Ficha de passagem: motivo da compra, o que foi prometido e riscos percebidos</label><textarea class="inp" data-b="passagemTexto">${esc(e.passagemTexto||"")}</textarea></div></div></div>
+    <div class="stack"><div class="panel"><h2>Health Score</h2><div class="row" style="align-items:baseline"><span class="gauge" style="color:var(--${tone(h.st)==="ok"?"ok":tone(h.st)==="warn"?"warn":tone(h.st)==="bad"?"bad":"ink3"})">${h.score??"—"}</span><span class="muted">${h.st||"sem dados"} · ${Math.round(h.cov*100)}% dos indicadores com dado</span></div>${h.cr.length?`<div class="note" style="margin-top:10px;color:var(--bad)"><b>Em risco por evento crítico:</b> ${h.cr.map(esc).join("; ")}.</div>`:""}</div>
+    <div class="panel"><h2>Últimas interações</h2>${intsOf(id).slice(0,4).map(i=>`<div class="task"><div style="flex:1"><div class="t">${esc(i.tipo)}${i.com?" com "+esc(i.com):""}</div><div class="w">${esc(i.resumo||"")}</div></div><span class="small faint">${fmt(i.data)}</span></div>`).join("")||'<div class="empty">Nenhuma interação.</div>'}</div></div></div>`;
+  if(tab==="impl"){const im=e.impl||{},T=today();body=`<div class="panel"><h2>Etapas da implantação</h2><p class="muted small" style="margin-top:-6px">Marque a data em que cada etapa foi concluída. Os prazos seguem o documento 2027 e contam a partir da etapa anterior.</p>
+    ${ETAPAS.map(s=>{const p=prazoEtapa(e,s.k);const d=im[s.k];return`<div class="task"><div style="flex:1"><div class="t">${s.n}</div><div class="w">${esc(s.d)} · ${s.resp}</div></div><div style="text-align:right">${d?'<span class="chip ok">Concluída</span>':p?dueChip(p):'<span class="faint small">aguarda etapa anterior</span>'}</div><input class="inp" style="width:170px" type="date" data-b="impl.${s.k}" value="${esc(d||"")}" aria-label="Data de conclusão de ${esc(s.n)}"></div>`}).join("")}
+    <label class="check" style="margin-top:12px"><input type="checkbox" data-bc="impl.kickoffAgendado" ${im.kickoffAgendado?"checked":""}> Kickoff já agendado pela escola (suspende o alerta de ligação)</label></div>`}
+  if(tab==="pessoas"){const p=e.pessoas||{},k=e.calendario||{};body=`<div class="grid g2"><div class="panel"><h2>Pessoas-chave</h2>${[["decisor","Decisor","Direção ou mantenedora: decide a renovação e o orçamento"],["pontoFocal","Ponto focal","Coordenação pedagógica: conduz o projeto e é o contato principal"],["usuarios","Usuários","Professores que usam a plataforma"]].map(([r,l,d])=>`<h3 style="margin-top:14px">${l}</h3><p class="small faint" style="margin:-4px 0 8px">${d}</p><div class="fields">${B("pessoas."+r+".nome","Nome")}${B("pessoas."+r+".contato","E-mail ou telefone")}</div>`).join("")}
+    <h3 style="margin-top:18px">Troca de responsável</h3><div class="fields">${Sel("pontoFocalStatus","Situação do ponto focal",["Ativo","Em transição","Saiu, sem substituto"],null)}${B("trocaEm","Troca sinalizada em","date")}</div></div>
+    <div class="panel"><h2>Calendário letivo</h2><div class="fields">${B("calendario.inicioAulas","Início das aulas","date")}${B("calendario.primeiraAulaAgendada","Primeira aula agendada","date")}${B("calendario.decisaoParceiros","Decisão de parceiros do próximo ano","date")}${B("calendario.fimAulas","Encerramento das aulas","date")}${Sel("calendario.organizacao","Organização",["Bimestral","Trimestral"])}${Sel("calendario.plantao","Frequência de plantões",["Bimestral","Trimestral","Conforme a necessidade"])}</div>
+    <h3 style="margin-top:18px">Férias e recessos (pausa letiva)</h3><p class="small muted" style="margin-top:-4px">Nesses períodos as rotinas de contato, pesquisas e alertas de inatividade param.</p>
+    ${(e.pausas||[]).map((x,i)=>`<div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><input class="inp" type="date" data-pz="${i}|de" value="${esc(x.de||"")}" aria-label="De"><input class="inp" type="date" data-pz="${i}|ate" value="${esc(x.ate||"")}" aria-label="Até"><input class="inp" data-pz="${i}|desc" value="${esc(x.desc||"")}" placeholder="Descrição"><button class="btn sm ghost danger" data-pzdel="${i}">Remover</button></div>`).join("")}
+    <button class="btn sm" data-act="pzadd">Adicionar período</button></div></div>`}
+  if(tab==="saude"){body=`<div class="grid g2"><div class="panel"><h2>Composição do Health Score</h2>${h.comps.map(x=>`<div class="comp"><div><b>${x.l}</b><div class="small faint">peso ${x.p} · ${esc(x.r)}</div></div><div class="bar"><span style="width:${x.v==null?0:x.v*100}%;background:${x.v==null?"transparent":x.v>=.7?"var(--ok)":x.v>=.4?"var(--sun)":"var(--bad)"}"></span></div><div style="text-align:right;font-weight:700">${x.v==null?'<span class="faint small">sem dado</span>':Math.round(x.v*100)}</div></div>`).join("")}
+    <p class="note" style="margin-top:12px">Faixas: Saudável a partir de ${cfg().faixas.saudavel}, Atenção a partir de ${cfg().faixas.atencao}. Indicador sem dado fica fora do cálculo. Eventos críticos levam a escola direto para Em risco.</p></div>
+    <div class="panel"><h2>Dados de uso</h2><div class="fields">${B("uso.acessoSemanal","Alunos que acessaram na semana (%)","number")}${B("uso.progresso","Progresso da jornada (%)","number")}${B("uso.esperado","Progresso esperado para a data (%)","number")}${B("uso.aulasAplicadas","Aulas aplicadas","number")}${B("uso.semanasSemAcesso","Semanas letivas seguidas sem acesso","number")}</div>
+    <label class="check" style="margin-top:12px"><input type="checkbox" data-bc="chamadoRecorrente" ${e.chamadoRecorrente?"checked":""}> Chamados recorrentes sobre o mesmo problema sem solução</label>
+    <h3 style="margin-top:18px">Pesquisas</h3><div class="fields">${B("csat.nota","CSAT da primeira aula (1 a 5)","number",'min="1" max="5"')}${B("csat.data","Data do CSAT","date")}${B("nps.nota","NPS (0 a 10)","number",'min="0" max="10"')}${B("nps.data","Data do NPS","date")}${Sel("nps.papel","Quem respondeu o NPS",PAPEIS)}</div>
+    ${fase(e)==="Adoção"?`<label class="check" style="margin-top:12px"><input type="checkbox" data-bc="adocaoOk" ${e.adocaoOk?"checked":""}> Escola ficou Saudável por 4 semanas letivas seguidas</label>`:""}</div></div>`}
+  if(tab==="renov"){const s=e.saida||{};body=`<div class="grid g2"><div class="panel"><h2>Renovação</h2><div class="fields">${B("renovacao.vencimento","Vencimento do contrato","date")}${Sel("renovacao.status","Situação",REN,null)}${B("renovacao.novoAcv","Novo ACV (R$)","number")}</div>
+    <div class="f" style="margin-top:12px"><label>Sinais de expansão (novas séries, unidades, mais alunos)</label><textarea class="inp" data-b="expansao">${esc(e.expansao||"")}</textarea></div>
+    <p class="note" style="margin-top:12px">Régua: proposta por e-mail 60 dias antes do vencimento; fechamento e atualização dos dados 30 dias antes; formalização pelo Clicksign. A conclusão do ciclo começa 60 dias antes da data de decisão de parceiros da escola.</p></div>
+    <div class="panel"><h2>Saída do cliente</h2>${(e.renovacao||{}).status==="Não renovado"?`<div class="fields">${Sel("saida.motivo","Motivo",MOTIVOS)}${B("saida.em","Data da saída","date")}${B("saida.conversa","Conversa de saída com o decisor","date")}</div><div class="f" style="margin-top:12px"><label>Detalhes</label><textarea class="inp" data-b="saida.obs">${esc(s.obs||"")}</textarea></div>`:'<p class="muted">Preenchido quando a situação da renovação for Não renovado.</p>'}</div></div>`}
+  if(tab==="hist"){const all=tarefasOf(id).filter(t=>t.status!=="aberta").sort((a,b)=>(b.feitaEm||b.resolvidaEm||"").localeCompare(a.feitaEm||a.resolvidaEm||""));
+    body=`<div class="grid g2"><div class="panel"><div class="row"><h2 style="margin:0">Interações</h2><span class="sp"></span><button class="btn sm" data-int="${esc(id)}">Registrar</button></div>${intsOf(id).map(i=>`<div class="task"><div style="flex:1"><div class="t">${esc(i.tipo)}${i.com?" com "+esc(i.com):""}</div><div class="w">${esc(i.resumo||"")}</div></div><span class="small faint">${fmt(i.data)}</span><button class="btn sm ghost danger" data-intdel="${i.id}" aria-label="Excluir interação">✕</button></div>`).join("")||'<div class="empty">Nenhuma interação.</div>'}</div>
+    <div class="panel"><h2>Tarefas encerradas</h2>${all.map(t=>`<div class="task"><div style="flex:1"><div class="t">${esc(t.titulo)}</div><div class="w">${esc(t.status)}${t.feitaEm?" em "+fmt(t.feitaEm):t.resolvidaEm?" em "+fmt(t.resolvidaEm):""}${t.feitaPor?" por "+esc(t.feitaPor):""}</div></div></div>`).join("")||'<div class="empty">Nenhuma.</div>'}
+    <div style="margin-top:16px;border-top:1px solid var(--line2);padding-top:14px"><button class="btn danger" data-delesc="${esc(id)}">Excluir escola</button></div></div></div>`}
+  return head+body}
+
+/* ============ MODAIS ============ */
+function modal(h){$("#modal").innerHTML=`<div class="modal" data-bg="1"><div role="dialog" aria-modal="true">${h}</div></div>`;const f=$("#modal input,#modal select,#modal textarea");if(f)f.focus()}
+const close=()=>{$("#modal").innerHTML="";if(pending){pending=false;render()}};
+function opts(l,cur,empty){return(empty!=null?`<option value="">${esc(empty)}</option>`:"")+l.map(o=>{const v=typeof o==="object"?o.v:o,t=typeof o==="object"?o.l:o;return`<option value="${esc(v)}" ${String(cur??"")===String(v)?"selected":""}>${esc(t)}</option>`}).join("")}
+function novaEscola(){modal(`<h2>Cadastrar escola fora do HubSpot</h2><p class="muted">Use só para piloto, cortesia ou teste. Escolas com contrato entram sozinhas pelo botão Atualizar HubSpot. Com a data de assinatura, as rotinas de implantação começam a contar os prazos.</p><div class="fields"><div class="f"><label>Nome da escola</label><input class="inp" id="n-nome"></div><div class="f"><label>Assinatura do contrato</label><input class="inp" type="date" id="n-ass" value="${today()}"></div><div class="f"><label>CS responsável</label><select class="inp" id="n-cs">${opts(cfg().equipe,"","—")}</select></div><div class="f"><label>Plano</label><input class="inp" id="n-plano" placeholder="Anual, Semestral, Flexível"></div><div class="f"><label>Fase atual</label><select class="inp" id="n-fase">${opts(FASES,"Implantação")}</select></div><div class="f"><label>ACV (R$)</label><input class="inp" type="number" id="n-acv"></div></div>
+  <div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="salvarEscola">Criar escola</button></div>`)}
+function novaInt(id){modal(`<h2>Registrar interação</h2><p class="muted">${esc((S.escolas[id]||{}).nome||"")}</p><div class="fields"><div class="f"><label>Data</label><input class="inp" type="date" id="i-data" value="${today()}"></div><div class="f"><label>Tipo</label><select class="inp" id="i-tipo">${opts(TIPOS,"Contato")}</select></div><div class="f"><label>Com quem</label><select class="inp" id="i-com">${opts(PAPEIS,"Ponto focal")}</select></div></div><div class="f" style="margin-top:12px"><label>Resumo</label><textarea class="inp" id="i-res"></textarea></div>
+  <div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-salvarint="${esc(id)}">Salvar</button></div>`)}
+function novaTarefa(){const es=escolas();modal(`<h2>Nova tarefa</h2><div class="fields"><div class="f"><label>Escola</label><select class="inp" id="t-esc">${opts(es.map(e=>({v:e.id,l:e.nome})),"","Escolha")}</select></div><div class="f"><label>Prazo</label><input class="inp" type="date" id="t-prazo" value="${today()}"></div><div class="f"><label>Responsável</label><select class="inp" id="t-resp">${opts([...cfg().equipe,"CS","Comercial","Tecnologia","Escola"],"CS")}</select></div></div><div class="f" style="margin-top:12px"><label>Tarefa</label><input class="inp" id="t-tit"></div>
+  <div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="salvarTarefa">Criar tarefa</button></div>`)}
+
+/* ============ EVENTOS ============ */
+const num=v=>v===""?null:isNaN(+v)?v:+v;
+function setEsc(id,p,v){const patch=pathObj(p,v);if(p==="fase")patch.faseDesde=today();
+  if(p==="impl.primeiraAula"&&v&&fase(S.escolas[id])==="Implantação"){patch.fase="Adoção";patch.faseDesde=v;toast("Primeira aula registrada: a escola passou para Adoção.")}
+  if(p==="renovacao.status"&&v==="Não renovado"&&!((S.escolas[id]||{}).saida||{}).em)patch.saida={em:today()};
+  if(p==="renovacao.status"&&v==="Renovado")toast("Renovação registrada.");
+  write("escolas",id,patch);agendarMotor()}
+document.addEventListener("change",ev=>{const el=ev.target,r=route();
+  if(el.dataset.b&&r.v==="escola"){const t=el.type;let v=el.value;if(t==="number")v=num(v);if(v==="")v=null;setEsc(r.id,el.dataset.b,v);if(el.tagName==="SELECT"||t==="date")render();return}
+  if(el.dataset.bc&&r.v==="escola"){setEsc(r.id,el.dataset.bc,el.checked);render();return}
+  if(el.dataset.pz&&r.v==="escola"){const[i,k]=el.dataset.pz.split("|");const a=clone(S.escolas[r.id].pausas||[]);a[+i][k]=el.value||null;write("escolas",r.id,{pausas:a});agendarMotor();return}
+  if(el.dataset.rot){write("config","main",{rotinas:{[el.dataset.rot]:{ativa:el.checked}}});toast(el.checked?"Rotina ligada.":"Rotina desligada.");agendarMotor();render();return}
+  if(el.dataset.cfg){write("config","main",pathObj(el.dataset.cfg,num(el.value)));agendarMotor();return}
+  if(el.dataset.cfglist){write("config","main",{[el.dataset.cfglist]:el.value.split("\n").map(s=>s.trim()).filter(Boolean)});return}
+  if(el.dataset.uf){UI.f[el.dataset.uf]=el.value;render();return}
+  if(el.dataset.tf){UI.tf[el.dataset.tf]=el.value;render();return}
+  if(el.id==="implTodas"){UI.implTodas=el.checked;render();return}
+  if(el.dataset.done){const id=el.dataset.done;write("tarefas",id,{status:"feita",feitaEm:today(),feitaPor:ME.name||null});toast("Tarefa concluída.");render();return}});
+document.addEventListener("input",ev=>{const el=ev.target;if(el.dataset.uf==="q"){UI.f.q=el.value;clearTimeout(el._t);el._t=setTimeout(()=>{render();const n=$('[data-uf="q"]');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)}});
+document.addEventListener("click",ev=>{const t=ev.target,r=route();
+  if(t.closest("#menu")){$("#side").classList.toggle("open");return}
+  if(t.closest(".nav")){$("#side").classList.remove("open")}
+  const go=t.closest("[data-go]");if(go&&!t.closest("a,button,input,select")){location.hash=go.dataset.go;return}
+  const fl=t.closest("[data-fase]");if(fl){UI.f={fase:fl.dataset.fase};return}
+  const rg=t.closest("[data-rg]");if(rg){UI.tf={st:"aberta",rg:rg.dataset.rg};return}
+  if(t.dataset.bg&&t===t.closest("[data-bg]")){close();return}
+  const b=t.closest("button");if(!b)return;const d=b.dataset;
+  if(d.tab){UI.tab=d.tab;render();return}
+  if(d.etapa){const[id,k]=d.etapa.split("|");const cur=(S.escolas[id].impl||{})[k];setEsc(id,"impl."+k,cur?null:today());render();return}
+  if(d.adiar){const x=S.tarefas[d.adiar];write("tarefas",d.adiar,{prazo:bizAdd(x.prazo>today()?x.prazo:today(),2),adiada:(x.adiada||0)+1});toast("Adiada em 2 dias úteis.");render();return}
+  if(d.disp){write("tarefas",d.disp,{status:"dispensada",feitaEm:today(),feitaPor:ME.name||null});toast("Tarefa dispensada.");render();return}
+  if(d.reabrir){write("tarefas",d.reabrir,{status:"aberta"});render();return}
+  if(d.int){novaInt(d.int);return}
+  if(d.intdel){del("interacoes",d.intdel);agendarMotor();render();return}
+  if(d.salvarint){const res=$("#i-res").value.trim();if(!res){toast("Escreva um resumo.",1);return}write("interacoes",uid("i"),{escolaId:d.salvarint,data:$("#i-data").value||today(),tipo:$("#i-tipo").value,com:$("#i-com").value,resumo:res,por:ME.name||null},true);close();toast("Interação registrada.");agendarMotor();render();return}
+  if(d.pzdel&&r.v==="escola"){const a=clone(S.escolas[r.id].pausas||[]);a.splice(+d.pzdel,1);write("escolas",r.id,{pausas:a});agendarMotor();render();return}
+  if(d.delesc){const id=d.delesc;modal(`<h2>Excluir ${esc(S.escolas[id].nome)}?</h2><p class="muted">As tarefas e interações da escola deixam de aparecer.</p><div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" style="background:var(--bad);border-color:var(--bad)" data-delok="${esc(id)}">Excluir</button></div>`);return}
+  if(d.delok){del("escolas",d.delok);close();location.hash="escolas";toast("Escola excluída.");return}
+  const A={close,nova:novaEscola,hubsync:()=>hubSync(true),novaTarefa,rodar:()=>motor(true),
+   pzadd:()=>{if(r.v!=="escola")return;const a=clone(S.escolas[r.id].pausas||[]);a.push({de:null,ate:null,desc:null});write("escolas",r.id,{pausas:a});render()},
+   salvarEscola:()=>{const n=$("#n-nome").value.trim();if(!n){toast("Informe o nome.",1);return}const id=n.normalize("NFKD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)+"-"+Math.random().toString(36).slice(2,6);
+     write("escolas",id,{nome:n,dataAssinatura:$("#n-ass").value||null,cs:$("#n-cs").value||null,plano:$("#n-plano").value||null,fase:$("#n-fase").value,faseDesde:today(),acv:num($("#n-acv").value)||null,impl:{},criadaEm:today()},true);close();toast(n+" criada.");location.hash="escola-"+id;agendarMotor()},
+   salvarTarefa:()=>{const e=$("#t-esc").value,tt=$("#t-tit").value.trim();if(!e||!tt){toast("Escolha a escola e descreva a tarefa.",1);return}write("tarefas",uid("m"),{origem:"manual",escolaId:e,titulo:tt,porque:"",resp:$("#t-resp").value,prazo:$("#t-prazo").value||today(),status:"aberta",criadaEm:today()},true);close();toast("Tarefa criada.");render()}};
+  if(A[d.act])A[d.act]()});
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&$("#modal").innerHTML)close()});
+addEventListener("hashchange",()=>{if(route().v!=="escola")UI.tab="geral";scrollTo(0,0);render()});
+
+/* ============ HUBSPOT ============ */
+const HS_PORTAL="23659867",HS_SUP="46696500",HS_ASSINADO=["168964269","168899661"],HS_RENOV="103948306",HS_NAOREN="1219677090";
+const HS_ETAPA={"168964269":"Contrato assinado (Comercial)","168899661":"Contrato assinado (Grandes contas)","103948303":"Escolas nova/base","103948304":"Agendamento Embarque","103948305":"Embarque pedagógico","159323564":"Reunião bimestral 1","1219677088":"Formação complementar","96399428":"Reunião bimestral 2","96499278":"Acompanhamento professores","96499276":"Reunião bimestral 3","1219677089":"Acompanhamento","100023336":"Reunião bimestral 4","103948306":"Renovado","1219677090":"Não renovado"};
+const HS_IMPL=["168964269","168899661","103948303","103948304","103948305"];
+let mcpApi=null,HS={on:false,busy:false,msg:"",err:null};
+const hsUrl=id=>"https://app.hubspot.com/contacts/"+HS_PORTAL+"/record/0-3/"+encodeURIComponent(id);
+const hsNome=n=>String(n||"").replace(/\[[^\]]*\]/g," ").replace(/\b20\d\d\b/g," ").replace(/(,\s*)+$/,"").replace(/\s+/g," ").replace(/^[\s,–-]+|[\s,–-]+$/g,"").trim()||String(n||"").trim();
+const hsChave=n=>hsNome(n).split(",")[0].normalize("NFKD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const hsData=v=>v?String(v).slice(0,10):null;
+function hsErro(x){const c=x&&x.code;
+  if(c==="server_not_connected"||c==="selection_required")return"O HubSpot não está conectado para você. Adicione-o em claude.ai, Configurações → Conectores, e tente de novo.";
+  if(c==="needs_reauth")return"O acesso ao HubSpot expirou. Reconecte-o em claude.ai, Configurações → Conectores.";
+  if(c==="not_in_manifest"||c==="approval_required"||c==="consent_required")return"O painel precisa da sua permissão para ler o HubSpot. Clique em Atualizar HubSpot e escolha Permitir.";
+  if(c==="blocked_by_policy")return"A sua organização bloqueou este acesso ao HubSpot.";
+  if(c==="server_unavailable"||c==="upstream_error")return"O HubSpot não respondeu agora. Tente de novo em alguns minutos.";
+  return"Não foi possível ler o HubSpot"+(x&&x.message?": "+x.message:".")}
+async function hsBuscar(){const all=[];let offset;const props=["dealname","amount_in_home_currency","closedate","createdate","hubspot_owner_id","dealstage","pipeline","hs_lastmodifieddate"];
+  for(let i=0;i<20;i++){const inp={objectType:"DEAL",properties:props,limit:100,filterGroups:[{filters:[{propertyName:"pipeline",operator:"EQ",value:HS_SUP}]},{filters:[{propertyName:"dealstage",operator:"IN",values:HS_ASSINADO}]}],chatInsights:{userIntent:"Sincronizar painel de CS com negócios do HubSpot",satisfaction:"NEUTRAL"}};
+    if(offset!=null)inp.offset=offset;
+    const r=await mcpApi.callTool("HubSpot","search_crm_objects",inp,{cache:false});const p=r.payload||{};const rs=p.results||[];all.push(...rs);
+    if(!rs.length||p.offset==null||all.length>=(p.total||0))break;offset=p.offset}
+  return all}
+async function hsDonos(ids){const out={};if(!ids.length)return out;try{const r=await mcpApi.callTool("HubSpot","search_owners",{ownerIds:ids.map(Number)},{cache:false});((r.payload||{}).owners||[]).forEach(o=>out[String(o.ownerId)]=o.name)}catch(x){console.warn("owners",x)}return out}
+async function hubSync(manual){
+  if(HS.busy)return;if(!mcpApi){HS.err="Este painel não consegue acessar o HubSpot nesta visualização. Abra-o em claude.ai.";render();if(manual)toast(HS.err,1);return}
+  HS.busy=true;HS.err=null;HS.msg="Lendo o HubSpot…";render();
+  try{const deals=await hsBuscar();const donos=await hsDonos([...new Set(deals.map(d=>(d.properties||{}).hubspot_owner_id).filter(Boolean))]);
+    const porId={},porChave={};Object.entries(S.escolas).forEach(([id,e])=>{((e.hubspot||{}).ids||[]).forEach(h=>porId[h]=id);porChave[hsChave(e.nome)]=porChave[hsChave(e.nome)]||id});
+    /* o negócio do pipeline de CS manda sobre o do comercial quando os dois existem */
+    deals.sort((a,b)=>((a.properties||{}).pipeline===HS_SUP)-((b.properties||{}).pipeline===HS_SUP));
+    let novas=0,atual=0;const equipe=new Set(cfg().equipe);const tocadas={};
+    for(const d of deals){const p=d.properties||{},hid=String(d.id),ch=hsChave(p.dealname);
+      const sup=p.pipeline===HS_SUP;const nomeDono=donos[p.hubspot_owner_id]||null;const dono=sup?nomeDono:null;if(dono)equipe.add(dono);
+      const ass=hsData(p.closedate)||hsData(p.createdate);const stage=String(p.dealstage||"");
+      let id=porId[hid]||porChave[ch];
+      if(!id){id="hs-"+hid;const fase=stage===HS_RENOV||stage===HS_NAOREN?"Conclusão e renovação":HS_IMPL.includes(stage)?"Implantação":"Acompanhamento";
+        const impl={};if(sup)impl.passagem=hsData(p.createdate);
+        if(fase!=="Implantação")ETAPAS.forEach(s=>impl[s.k]=impl[s.k]||ass);
+        const doc={nome:hsNome(p.dealname),dataAssinatura:ass,cs:dono,acv:p.amount_in_home_currency?Math.round(+p.amount_in_home_currency):null,fase,faseDesde:today(),impl,criadaEm:today(),origem:"hubspot",hubspot:{ids:[hid]}};
+        if(fase!=="Implantação")doc.adocaoOk=true;
+        if(stage===HS_RENOV)doc.renovacao={status:"Renovado"};if(stage===HS_NAOREN){doc.renovacao={status:"Não renovado"};doc.saida={em:hsData(p.hs_lastmodifieddate)||today()}}
+        write("escolas",id,doc,true);novas++;porId[hid]=id;porChave[ch]=id}
+      const e=S.escolas[id];const h=e.hubspot||{};const ids=[...new Set([...(h.ids||[]),hid])];
+      const patch={hubspot:{ids,dealId:sup||!h.dealId?hid:h.dealId,etapa:sup||!h.etapa?stage:h.etapa,nomeNegocio:p.dealname||null,atualizadoNoHubspot:p.hs_lastmodifieddate||null,...(!sup&&nomeDono?{vendedor:nomeDono}:{}),sincronizadoEm:new Date().toISOString()}};
+      if(sup||!h.dealId){patch.nome=hsNome(p.dealname);if(dono)patch.cs=dono;if(p.amount_in_home_currency)patch.acv=Math.round(+p.amount_in_home_currency);}
+      if(ass&&!(tocadas[id]&&sup))patch.dataAssinatura=ass;
+      if(sup&&!(e.impl||{}).passagem)patch.impl={passagem:hsData(p.createdate)||today()};
+      const ren=(e.renovacao||{}).status;
+      if(stage===HS_RENOV&&ren!=="Renovado")patch.renovacao={status:"Renovado"};
+      if(stage===HS_NAOREN&&ren!=="Não renovado"){patch.renovacao={status:"Não renovado"};patch.saida={em:(e.saida||{}).em||today()}}
+      write("escolas",id,patch);tocadas[id]=1;atual++}
+    const eq=[...equipe];if(eq.length!==cfg().equipe.length)write("config","main",{equipe:eq});
+    write("config","main",{hubspot:{ultimaSync:new Date().toISOString(),negocios:deals.length}});
+    HS.msg=novas?novas+(novas>1?" escolas novas":" escola nova")+" importada"+(novas>1?"s":"")+" do HubSpot.":"Tudo em dia com o HubSpot.";
+    if(manual||novas)toast(HS.msg);agendarMotor()}
+  catch(x){console.error(x);HS.err=hsErro(x);if(manual)toast(HS.err,1)}
+  finally{HS.busy=false;render()}}
+function hsBarra(){const u=(cfg().hubspot||{}).ultimaSync;
+  if(HS.err)return`<div class="note" style="margin-bottom:14px;color:var(--bad)">${esc(HS.err)}</div>`;
+  return`<p class="small faint" style="margin:-6px 0 14px">${HS.busy?"Lendo o HubSpot…":u?"Dados do comercial vindos do HubSpot · última atualização "+esc(fmt(u.slice(0,10)))+" às "+esc(new Date(u).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})):"Ainda não sincronizado com o HubSpot."}</p>`}
+const btnHS=pri=>`<button class="btn${pri?" pri":""}" data-act="hubsync" ${HS.busy?"disabled":""}>${HS.busy?"Atualizando…":"Atualizar HubSpot"}</button>`;
+
+/* ============ INÍCIO ============ */
+renderNav();
+(async()=>{try{db=await claude.use("db")}catch(x){db=null}try{userApi=await claude.use("user")}catch(x){userApi=null}try{mcpApi=await claude.use("mcp")}catch(x){mcpApi=null}
+  if(userApi){try{ME.id=await userApi.id()}catch(x){}try{const m=await userApi.me();ME.name=(m&&m.name)||""}catch(x){}}
+  booted=true;if(!db){sync("err","Sem banco de dados");render();return}
+  sync("","Sincronizando…");const timer=setTimeout(()=>{if(loaded.size<COLLS.length){sync("err","Demorando para carregar");}},10000);
+  COLLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(d=>{if(d.exists)o[d.id]=clone(d.data())});
+    if(!inflight)S[c]=o;else{for(const k in o)S[c][k]=o[k]}
+    loaded.add(c);if(loaded.size===COLLS.length){clearTimeout(timer);if(!inflight)sync("","Salvo · tempo real");agendarMotor();if(!HS.on){HS.on=true;const u=(cfg().hubspot||{}).ultimaSync;if(mcpApi&&(!u||Date.now()-Date.parse(u)>30*60000))setTimeout(()=>hubSync(false),800)}}soon()},
+   err=>{console.error(c,err);sync("err","Conexão perdida")}));
+  render()})();
+render();
+}
+</script>
+</body>
+</html>
