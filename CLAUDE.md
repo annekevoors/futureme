@@ -48,13 +48,16 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
 - `saida.conversa_em` é uma data (o painel registra quando foi a conversa), não um sim/não.
 - Status do ponto focal: "Em troca" (o front end antigo usava "Em transição"; a API aceita os dois).
 - Tarefas manuais usam os mesmos responsáveis das automáticas: CS, Comercial, Tecnologia, Escola + CS.
+- Pesquisas: CSAT só até 60 dias da primeira aula; NPS só entre 83 e 180 dias. Plantão sem registro conta da data
+  mais recente entre a primeira aula e `faseDesde`.
 
 ## Como o servidor está montado (etapa 2)
 
 - Toda escrita passa por `src/servicos/*`: transação → regra do domínio → auditoria (antes/depois) →
   evento no SSE (`Eventos.emitir`) → `agendarMotor(escolaId)`. Não grave direto pelo Prisma nas rotas.
 - A API devolve as escolas no formato de documento do front end antigo (`EscolaDoc` em `src/db/escolas.ts`).
-- Campos que vêm do HubSpot (nome, ACV, assinatura, CS, vendedor) dão 409 numa escola ligada a negócio.
+- Numa escola ligada a negócio, só CS responsável e vendedor dão 409 (o HubSpot sempre sobrescreve). Nome, ACV
+  e assinatura o HubSpot só preenche quando vazios (seção 7.4); depois são do painel e continuam editáveis.
 - O motor roda no servidor (`src/servicos/motor.ts`), em série neste processo.
 - Fila (etapa 3, `src/jobs/fila.ts`, pg-boss no próprio Postgres, schema `pgboss`):
   - `motor-diario`: 06:00 America/Sao_Paulo com `missed: "once"`; na partida, se já passou das 06:00 e o

@@ -82,12 +82,16 @@ describe.skipIf(!TEM_BANCO)("API", () => {
     it("PATCH em campo do HubSpot numa escola ligada ao HubSpot devolve 409 (item 10)", async () => {
       const e = await novaEscola();
       await A.db.escolaHubspot.create({ data: { escolaId: e.id, dealId: "123", pipelineId: "46696500", ehPrincipal: true } });
-      for (const campo of [{ nome: "Outro" }, { acv: 1000 }, { dataAssinatura: "2026-11-01" }, { cs: "Ana" }]) {
+      for (const campo of [{ cs: "Ana" }, { vendedor: "Bruno" }]) {
         const r = await A.req(cs, "PATCH", `/api/escolas/${e.id}`, campo);
         expect(r.status).toBe(409);
       }
       // os campos do painel continuam editáveis
       expect((await A.req(cs, "PATCH", `/api/escolas/${e.id}`, { plano: "Anual" })).json.plano).toBe("Anual");
+      // nome, ACV e assinatura: o HubSpot só preenche quando vazios, depois quem manda é o painel (seção 7.4)
+      const r = await A.req(cs, "PATCH", `/api/escolas/${e.id}`, { nome: "Outro", acv: 1000, dataAssinatura: "2026-11-01" });
+      expect(r.status).toBe(200);
+      expect(r.json).toMatchObject({ nome: "Outro", acv: 1000, dataAssinatura: "2026-11-01" });
     });
 
     it("PATCH recusa campos desconhecidos ou calculados pelo servidor", async () => {

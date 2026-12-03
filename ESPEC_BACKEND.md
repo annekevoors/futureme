@@ -290,8 +290,8 @@ Legenda das colunas:
 | treinamento | Implantação | impl | `kickoff` feito e sem `treinamento` | "Treinar os professores responsáveis" (`""` · CS · prazo de treinamento) |
 | cadastro | Implantação | impl | sem `cadastro`, com assinatura, e hoje ≥ P − 7 | "Garantir o cadastro de professores e alunos" (`""` · Escola + CS · P) |
 | primeiraaula | Implantação | impl | primeira aula agendada, sem `primeiraAula`, e hoje ≥ data − 3 | "Acompanhar a primeira aula" (`""` · CS · data agendada) |
-| csat | Pesquisas | pausa | `primeiraAula` feita e sem CSAT | "Enviar o CSAT da primeira aula" (`""` · CS · primeiraAula + 2 du) |
-| nps | Pesquisas | pausa | 83 dias ou mais desde `primeiraAula` e sem NPS | "Enviar o NPS de 3 meses" (`""` · CS · primeiraAula + 90) |
+| csat | Pesquisas | pausa | `primeiraAula` feita há no máximo 60 dias e sem CSAT | "Enviar o CSAT da primeira aula" (`""` · CS · primeiraAula + 2 du) |
+| nps | Pesquisas | pausa | entre 83 e 180 dias desde `primeiraAula` e sem NPS | "Enviar o NPS de 3 meses" (`""` · CS · primeiraAula + 90) |
 | adocao | Adoção | pausa | fase = Adoção e `aulas_aplicadas` ≥ 2 | "Contato com o ponto focal após a aula N" (`aulaN` · CS · hoje + 2 du · fixo) |
 | adocaofim | Adoção | — | fase = Adoção | Se Saudável e 28 dias ou mais em Adoção: "Confirmar 4 semanas Saudável e mover para Acompanhamento" (`ok` · CS · hoje + 3 du · fixo). Se passou de adocaoSemanas × 7 dias e não está Saudável: "Adoção vencida: escola vai para Em risco" (`risco` · CS · hoje + 3 du · fixo) |
 | atencao | Health Score | semImpl, pausa | status = Atenção | "Contato com o ponto focal e plano de ação (Atenção)" (`AAAA-MM` · CS · hoje + 5 du · fixo) |
@@ -299,7 +299,7 @@ Legenda das colunas:
 | detrator | Health Score | — | NPS ≤ 6 | "Retorno ao detrator de NPS (nota)" (data do NPS · CS · data do NPS + 2 · fixo) |
 | troca | Health Score | — | `troca_em` preenchido e nenhuma interação desde essa data | "Contato com o novo responsável" (troca_em · CS · troca_em + 3 du) |
 | resultados | Acompanhamento | pausa | fase Acompanhamento ou Conclusão, e 60 dias (bimestral) ou 90 dias (trimestral) ou mais desde a última reunião de resultados (ou desde `fase_desde`) | "Reunião de resultados (bimestral/trimestral)" (data da última · CS · hoje + 5 du · fixo) |
-| plantao | Acompanhamento | pausa | fase Adoção ou Acompanhamento, plantão ≠ "Conforme a necessidade", e 60 ou 90 dias ou mais desde o último plantão (ou desde `primeiraAula`) | "Plantão de dúvidas (frequência)" (data do último · CS · hoje + 5 du · fixo) |
+| plantao | Acompanhamento | pausa | fase Adoção ou Acompanhamento, plantão ≠ "Conforme a necessidade", e 60 ou 90 dias ou mais desde o último plantão (ou, se não houver, desde a data mais recente entre `primeiraAula` e `fase_desde`) | "Plantão de dúvidas (frequência)" (data do último · CS · hoje + 5 du · fixo) |
 | janela | Renovação | — | faltam de 0 a 60 dias para `decisao_parceiros`, a fase ≠ Conclusão e a renovação não está fechada | "Iniciar Conclusão e renovação" (data da decisão · CS · hoje + 5 du) |
 | regua | Renovação | — | `vencimento` definido e status ≠ Renovado / Não renovado | Com 60 dias ou menos e status "Em aberto": "Enviar a proposta de renovação" (`60:vencimento` · CS · vencimento − 60). Com 30 dias ou menos e status ≠ "Em assinatura": "Fechar a renovação e atualizar os dados contratuais" (`30:vencimento` · CS · vencimento − 30) |
 | saida | Renovação | — | status = Não renovado | Sem motivo: "Conversa de saída com o decisor e motivo registrado" (`motivo` · CS · saida.em + 5 du). Com 175 dias ou mais desde a saída: "Contato de reconquista" (`reconquista` · CS · saida.em + 182) |
@@ -382,14 +382,15 @@ Essas regras já estão implementadas no front end, na função `hubSync`.
 - **Encontrar a escola**, nesta ordem:
   1. pelo `deal_id` já ligado;
   2. **pela empresa associada no HubSpot** (melhoria; o front end usa só o nome);
-  3. pela chave do nome: tirar o que está entre `[...]` e os anos `20xx`, pegar o texto antes da primeira vírgula, tirar os acentos e deixar em minúsculas.
+  3. pela chave do nome: tirar o que está entre `[...]` e os anos `20xx`, pegar o texto antes da primeira vírgula, tirar os acentos e deixar em minúsculas. **Só vale para juntar um negócio comercial com um negócio de CS.** Dois negócios do mesmo pipeline nunca são unidos pelo nome: o Tableau Taubaté e o Tableau Sorocaba têm a mesma chave.
+  4. Um negócio pode estar ligado a mais de uma escola. Exemplo: Sigma e Dominus dividem o mesmo negócio. Nesse caso, a atualização vale para todas as escolas ligadas.
 - **Escola nova:**
-  - fase pela tabela da seção 7.2;
+  - fase pela tabela da seção 7.2, com uma exceção: um negócio criado há mais de 120 dias nunca entra como Implantação, e sim como Acompanhamento. No HubSpot, quase todas as escolas da base estão paradas em "Embarque pedagógico";
   - se veio do pipeline de CS, marcar a etapa `passagem` com a `createdate` do negócio;
   - se a fase não for Implantação, marcar todas as etapas de implantação com a data de assinatura e `adocao_ok` = true. É a regra das escolas que já estavam na base: sem isso, elas geram alertas falsos de implantação atrasada.
-- **Campos que o HubSpot sempre sobrescreve:**
-  - `nome`, `acv` e `cs_responsavel`, vindos do negócio principal;
-  - `data_assinatura`, vinda do negócio comercial quando existe.
+- **Campos que vêm do HubSpot:**
+  - `cs_responsavel` é sempre sobrescrito pelo dono do negócio de CS;
+  - `nome`, `acv` e `data_assinatura` só são preenchidos quando estão vazios. Depois disso, quem manda é o painel (decisão de 03/12: a planilha de controle tem os valores corretos de ACV).
 - **Responsáveis:** o dono do negócio comercial é gravado em `vendedor`, não em CS. O dono do negócio de CS vira o CS responsável, ligado a `usuario.hubspot_owner_id`.
 - **Passagem:** quando aparece um negócio do pipeline de CS para uma escola sem passagem, marcar `passagem` com a `createdate` desse negócio.
 - **Renovação:** quando o estágio muda para Renovado ou Não renovado, atualizar `renovacao.status`. Para Não renovado, preencher também `saida.em`.
@@ -419,7 +420,7 @@ GET    /api/config                      PATCH /api/config            (admin)
 GET    /api/escolas?fase=&cs=&status=&q=
 GET    /api/escolas/:id                 → escola + health + etapas + pessoas + calendário + pausas + uso atual + pesquisas + renovação + saída + vínculos HubSpot
 POST   /api/escolas                     (só origem manual; exige motivo: piloto/cortesia/teste)
-PATCH  /api/escolas/:id                 (recusa os campos que vêm do HubSpot quando a escola tem negócio ligado → 409)
+PATCH  /api/escolas/:id                 (recusa CS responsável e vendedor quando a escola tem negócio ligado → 409; nome, ACV e assinatura são do painel, seção 7.4)
 DELETE /api/escolas/:id                 (admin; exclusão lógica)
 
 PUT    /api/escolas/:id/etapas/:etapa   { feita_em | null }

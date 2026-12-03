@@ -22,7 +22,12 @@ import {
 import { auditar, ctxAtual, ErroApi, hoje, type Ator, type Deps } from "./base.js";
 
 /** Campos que vêm do HubSpot e não podem ser editados numa escola ligada a um negócio. */
-export const CAMPOS_HUBSPOT = ["nome", "acv", "dataAssinatura", "cs", "csId", "vendedor"] as const;
+/**
+ * Campos que o HubSpot sempre sobrescreve (seção 7.4): o CS responsável (dono do negócio de CS)
+ * e o vendedor (dono do negócio comercial). Nome, ACV e assinatura o HubSpot só preenche quando
+ * estão vazios; depois quem manda é o painel, então eles continuam editáveis.
+ */
+export const CAMPOS_HUBSPOT = ["cs", "csId", "vendedor"] as const;
 
 type Alteracao = (tx: Tx, antes: EscolaDoc) => Promise<void>;
 

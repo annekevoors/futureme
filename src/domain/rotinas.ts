@@ -261,7 +261,7 @@ export const ROTINAS: Rotina[] = [
     prazo: "2 dias úteis após a primeira aula",
     run: (e, ctx) => {
       const pa = e.impl?.primeiraAula;
-      return pa && !temNota(e.csat?.nota)
+      return pa && (days(pa, ctx.hoje) ?? 0) <= 60 && !temNota(e.csat?.nota)
         ? [
             {
               c: "",
@@ -285,7 +285,9 @@ export const ROTINAS: Rotina[] = [
     prazo: "90 dias após a primeira aula",
     run: (e, ctx) => {
       const pa = e.impl?.primeiraAula;
-      return pa && (days(pa, ctx.hoje) ?? 0) >= 83 && !temNota(e.nps?.nota)
+      if (!pa) return [];
+      const d = days(pa, ctx.hoje) ?? 0;
+      return pa && d >= 83 && d <= 180 && !temNota(e.nps?.nota)
         ? [
             {
               c: "",
@@ -502,7 +504,13 @@ export const ROTINAS: Rotina[] = [
       const f = e.calendario?.plantao || "Bimestral";
       if (f === "Conforme a necessidade") return [];
       const lim = f === "Trimestral" ? 90 : 60;
-      const l = ultimaInteracao(e, (i) => i.tipo === "Plantão de dúvidas") || e.impl?.primeiraAula;
+      // sem plantão registrado, conta da data mais recente entre a primeira aula e a entrada na fase
+      const l =
+        ultimaInteracao(e, (i) => i.tipo === "Plantão de dúvidas") ||
+        [e.impl?.primeiraAula, e.faseDesde]
+          .filter((d): d is Data => !!d)
+          .sort()
+          .pop();
       return l && (days(l, ctx.hoje) ?? 0) >= lim
         ? [
             {
