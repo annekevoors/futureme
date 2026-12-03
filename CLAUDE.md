@@ -16,6 +16,7 @@ npm run dev            # servidor com recarga (gera /dominio.js antes)
 npm test               # Vitest: tests/domain e tests/api (este precisa de TEST_DATABASE_URL)
 npm run typecheck      # tsc --noEmit
 npm run sync:hubspot -- --full   # carga completa do HubSpot (sem --full: incremental); precisa de HUBSPOT_TOKEN
+npm run importar:planilha -- arquivo.xlsx [--gravar]   # planilha "Controle - CS Pedagógico" (sem --gravar só mostra)
 ```
 
 O Prisma 7 não lê o `.env` sozinho: o `prisma.config.ts` carrega `dotenv/config`.
@@ -90,6 +91,17 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
 - `POST /webhooks/hubspot`: assinatura v3 com HUBSPOT_CLIENT_SECRET sobre APP_URL + caminho; sem segredo, 401 sempre.
 - `escola_hubspot` é única por (escola, negócio), não por negócio. Testes usam `tests/api/hubspot-falso.ts`.
 
+## Planilha de controle do CS
+
+- `src/importacao/planilha.ts` lê a planilha (abas CS EStratégico, ACV - Potencial, Onboarding, Health, Tickets, NPS,
+  Config) e `scripts/importar-planilha.ts` grava (origem `planilha`, auditoria quem = "planilha"), roda o motor no fim
+  e pode rodar de novo: acha a escola pelo nome (`chaveEscola`) e a planilha sobrescreve ACV, plano, séries,
+  expansão, renovação e uso. Fase só na criação. NPS só se a escola ainda não tem NPS.
+- Mapeamentos: "Pipeline CS" → situação da renovação (`statusRenovacao`); uso da plataforma → `progresso`, com
+  `esperado` = uso ideal do plano da aba Config; anotações do CS → uma interação "Contato" na data da última
+  atualização; "Diagnóstico EM" não vira escola; só é escola o que está numa aba de cadastro.
+- A planilha tem dados de clientes: `*.xlsx` está no .gitignore. Os testes usam uma planilha fictícia.
+
 ## Estrutura
 
 ```
@@ -97,8 +109,9 @@ src/domain/   regras puras (modelo, datas, feriados, contexto, escola, health, r
 src/db/       schema.prisma, migrations/, generated/ (ignorado), escolas.ts e mapeamento.ts
 src/servicos/ casos de uso (escritas com auditoria, motor, HubSpot, indicadores, usuários)
 src/integrations/ clientes externos (hubspot.ts, só leitura)
+src/importacao/ leitura da planilha de controle do CS
 src/jobs/     fila pg-boss (motor diário, gatilhos, HubSpot)
-scripts/      sync-hubspot.ts (npm run sync:hubspot)
+scripts/      sync-hubspot.ts e importar-planilha.ts
 src/api/      Fastify: app.ts, auth.ts, rotas.ts
 src/web/      front end servido em /; gerado/dominio.js (ignorado) vem do npm run build:web
 tests/domain/ testes das regras

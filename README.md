@@ -14,6 +14,7 @@ npm start              # servidor sem recarga
 npm test               # regras (tests/domain) e API (tests/api, precisa de TEST_DATABASE_URL)
 npm run typecheck
 npm run sync:hubspot -- --full   # carga inicial do HubSpot (só leitura; precisa de HUBSPOT_TOKEN)
+npm run importar:planilha -- Controle.xlsx --gravar   # importa a planilha de controle do CS (sem --gravar só mostra)
 ```
 
 Para entrar sem Google em desenvolvimento: `AUTH_DEV=1` no `.env` e abra

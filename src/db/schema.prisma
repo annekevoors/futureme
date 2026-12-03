@@ -20,6 +20,7 @@ datasource db {
 enum Origem {
   hubspot
   manual
+  planilha // importada da planilha "Controle - CS Pedagógico" (scripts/importar-planilha.ts)
 }
 
 enum MotivoManual {

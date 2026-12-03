@@ -3,3 +3,4 @@ dist
 .env
 src/db/generated
 src/web/gerado
+*.xlsx

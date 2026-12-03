@@ -38,7 +38,7 @@ export type EscolaRow = Prisma.EscolaGetPayload<{ include: typeof INCLUDE_ESCOLA
 export type EscolaDoc = Omit<EscolaAgg, "interacoes"> & {
   id: string;
   nome: string;
-  origem: "hubspot" | "manual";
+  origem: "hubspot" | "manual" | "planilha";
   motivoManual: string | null;
   cs: string | null;
   csId: string | null;
