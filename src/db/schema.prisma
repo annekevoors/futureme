@@ -311,6 +311,8 @@ model Renovacao {
   vencimento DateTime?       @db.Date
   status     StatusRenovacao @default(em_aberto)
   novoAcv    Decimal?        @map("novo_acv") @db.Decimal(14, 2)
+  /// ACV adicional conquistado na renovação (coluna "ACV adicional" da planilha de controle).
+  acvAdicional Decimal?      @map("acv_adicional") @db.Decimal(14, 2)
   criadaEm   DateTime        @default(now()) @map("criada_em") @db.Timestamptz
 
   escola Escola @relation(fields: [escolaId], references: [id])

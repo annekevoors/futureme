@@ -88,7 +88,7 @@ const Uso = z
   .partial()
   .strict();
 const PesquisaIn = z.object({ nota: intN, data: dataN, papel: textoN }).partial().strict();
-const Renovacao = z.object({ vencimento: dataN, status: z.string().nullable(), novoAcv: numN }).partial().strict();
+const Renovacao = z.object({ vencimento: dataN, status: z.string().nullable(), novoAcv: numN, acvAdicional: z.number().nullable() }).partial().strict();
 const Saida = z.object({ motivo: z.string().nullable(), em: dataN, conversaEm: dataN, obs: textoN }).partial().strict();
 
 const NovaTarefa = z

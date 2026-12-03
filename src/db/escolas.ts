@@ -128,6 +128,7 @@ export function paraDoc(r: EscolaRow): EscolaDoc {
           vencimento: dataTexto(ren.vencimento),
           status: STATUS_RENOVACAO.paraTexto(ren.status) as NonNullable<EscolaAgg["renovacao"]>["status"],
           novoAcv: numero(ren.novoAcv),
+          acvAdicional: numero(ren.acvAdicional),
         }
       : null,
     saida: r.saida

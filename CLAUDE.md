@@ -94,14 +94,16 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
 ## Planilha de controle do CS
 
 - `src/importacao/planilha.ts` lê a planilha (abas CS EStratégico, ACV - Potencial, Onboarding, Health, Tickets, NPS,
-  Config) e `scripts/importar-planilha.ts` grava (origem `planilha`, auditoria quem = "planilha"), roda o motor no fim
+  Config, Dashboard) e `scripts/importar-planilha.ts` grava (origem `planilha`, auditoria quem = "planilha"), roda o motor no fim
   e pode rodar de novo: acha a escola pelo nome (`chaveEscola`) e a planilha sobrescreve ACV, plano, séries,
   expansão, renovação e uso. Fase só na criação. NPS só se a escola ainda não tem NPS.
 - Mapeamentos: "Pipeline CS" → situação da renovação (`statusRenovacao`); uso da plataforma → `progresso`, com
   `esperado` = uso ideal do plano da aba Config; anotações do CS → uma interação "Contato" na data da última
   atualização; "Diagnóstico EM" não vira escola; só é escola o que está numa aba de cadastro.
 - Renovação aberta com data já passada: a data é tratada como a do ciclo anterior e avança pela vigência (aba ACV,
-  1 ano se faltar). O potencial de expansão da Maple Bear não entra no ACV adicional (`SEM_ADICIONAL`).
+  1 ano se faltar).
+- Novo ACV e ACV adicional da renovação vêm da 1ª tabela "Negociações" da aba Dashboard (até a linha "Total").
+  A Maple Bear não entra no ACV adicional (`SEM_ADICIONAL`). O card "ACV adicional" da Visão geral soma esse campo.
 - A planilha tem dados de clientes: `*.xlsx` está no .gitignore. Os testes usam uma planilha fictícia.
 
 ## Estrutura

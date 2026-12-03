@@ -110,7 +110,12 @@ async function aplicar(tx: Tx, id: string, e: EscolaImportada) {
     });
 
   if (e.renovacao) {
-    const dados = { status: STATUS_RENOVACAO.paraEnum(e.renovacao.status)!, vencimento: dataBanco(e.renovacao.vencimento) };
+    const dados = {
+      status: STATUS_RENOVACAO.paraEnum(e.renovacao.status)!,
+      vencimento: dataBanco(e.renovacao.vencimento),
+      novoAcv: e.renovacao.novoAcv,
+      acvAdicional: e.renovacao.acvAdicional,
+    };
     const atual = await tx.renovacao.findFirst({ where: { escolaId: id }, orderBy: { criadaEm: "desc" } });
     if (atual) await tx.renovacao.update({ where: { id: atual.id }, data: dados });
     else await tx.renovacao.create({ data: { escolaId: id, ...dados } });

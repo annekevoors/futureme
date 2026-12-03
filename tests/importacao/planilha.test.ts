@@ -114,6 +114,14 @@ function planilhaExemplo() {
     [[null], ["Colégio Dominus", "Semestral", 0.28], ["Escola Que Fecha", "Anual", "53,4%"], ["Exelente"], ["#REF!"]],
   );
   aba("Tickets", 3, ["Escola", "Quantidade"], [["Colégio Dominus", 3]]);
+  const dash = wb.addWorksheet("Dashboard");
+  dash.getRow(4).values = ["ACV Atual Total de Contrato", null, null, "Potencial Expansao"];
+  dash.getRow(13).values = ["Escola", "Classificação", "Pipeline CS", "ACV Atual", "Novo ACV", "ACV adicional", "Data Renovação"];
+  dash.getRow(14).values = ["Colégio Dôminos", "🟡", "Diagnosticado", 1758.9, 1839.8, 80.9];
+  dash.getRow(15).values = ["Escola Nova", "🟢", "Renovado", 5000, 9000, null];
+  dash.getRow(16).values = ["Total (2 escolas)", null, null, 6758.9, 10839.8, 80.9];
+  dash.getRow(18).values = ["Escola", "Pipeline CS", "Próxima Ação", "Data", "ACV Atual", "ACV adicional"];
+  dash.getRow(19).values = ["Escola Que Fecha", "Perdido", null, null, 100, 999];
   const nps = wb.addWorksheet("NPS");
   nps.getRow(3).values = [
     "Escola",
@@ -189,7 +197,7 @@ describe("importação da planilha de controle", () => {
     expect(p.ignoradas.map((i) => i.nome)).toEqual(["Colégio Alfa - Diagnóstico EM", "Exelente"]);
     const dom = p.escolas[0]!;
     expect(dom).toMatchObject({
-      abas: ["CS EStratégico", "ACV - Potencial", "Onboarding", "Health", "Tickets", "NPS"],
+      abas: ["CS EStratégico", "ACV - Potencial", "Onboarding", "Health", "Tickets", "NPS", "Dashboard"],
       acv: 1758.9,
       series: "2ª",
       expansaoSeries: "9º, 1ª",
@@ -237,14 +245,16 @@ describe("importação da planilha de controle", () => {
 
     // com hoje: renovação aberta com data passada avança pela vigência; renovada ou não renovada fica como está
     const domHoje = converter(p.escolas[0]!, p.usoIdeal, "2026-12-03");
-    expect(domHoje.renovacao).toEqual({ status: "Em aberto", vencimento: "2027-06-18" });
+    expect(domHoje.renovacao).toMatchObject({ status: "Em aberto", vencimento: "2027-06-18" });
     expect(domHoje.avisos).toContain("renovação aberta com data passada (2026-06-18): vencimento avançado para 2027-06-18");
     expect(converter(p.escolas[2]!, p.usoIdeal, "2026-12-03").renovacao!.vencimento).toBe("2026-01-10");
     expect(somarAnos("2028-02-29", 1)).toBe("2029-02-28");
-    // Maple Bear: o potencial de expansão não entra no ACV adicional
-    expect(converter({ ...p.escolas[0]!, chave: "maple bear", nome: "Maple Bear", potencial: 10982 }, p.usoIdeal).expansao).not.toContain(
-      "Potencial",
-    );
+    // ACV adicional vem da 1ª tabela de negociações do Dashboard; Maple Bear não entra
+    expect(dom!.renovacao).toMatchObject({ novoAcv: 1839.8, acvAdicional: 80.9 });
+    expect(fecha!.renovacao).toMatchObject({ novoAcv: null, acvAdicional: null });
+    const maple = converter({ ...p.escolas[0]!, chave: "maple bear", nome: "Maple Bear", acvAdicional: 70743.25 }, p.usoIdeal);
+    expect(maple.renovacao!.acvAdicional).toBeNull();
+    expect(maple.expansao).toContain("Potencial");
 
     expect(fecha).toMatchObject({
       fase: "Conclusão e renovação",

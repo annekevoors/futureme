@@ -130,7 +130,7 @@ export interface EscolaAgg {
   csat?: { nota: number | null; data?: Data | null } | null;
   /** NPS mais recente (0 a 10). */
   nps?: { nota: number | null; data?: Data | null; papel?: string | null } | null;
-  renovacao?: { vencimento?: Data | null; status?: StatusRenovacao | null; novoAcv?: number | null } | null;
+  renovacao?: { vencimento?: Data | null; status?: StatusRenovacao | null; novoAcv?: number | null; acvAdicional?: number | null } | null;
   saida?: { motivo?: MotivoSaida | null; em?: Data | null; conversaEm?: Data | null; obs?: string | null } | null;
   /** Interações da escola (qualquer ordem). */
   interacoes?: InteracaoResumo[];

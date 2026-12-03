@@ -324,6 +324,7 @@ export interface PatchRenovacao {
   vencimento?: string | null;
   status?: string | null;
   novoAcv?: number | null;
+  acvAdicional?: number | null;
 }
 
 export function salvarRenovacao(d: Deps, ator: Ator, id: string, p: PatchRenovacao): Promise<EscolaDoc> {
@@ -331,6 +332,7 @@ export function salvarRenovacao(d: Deps, ator: Ator, id: string, p: PatchRenovac
     const data: Prisma.RenovacaoUncheckedUpdateInput = {};
     if (p.vencimento !== undefined) data.vencimento = dataBanco(p.vencimento);
     if (p.novoAcv !== undefined) data.novoAcv = p.novoAcv;
+    if (p.acvAdicional !== undefined) data.acvAdicional = p.acvAdicional;
     if (p.status !== undefined) {
       const st = STATUS_RENOVACAO.paraEnum(p.status ?? "Em aberto");
       if (!st) throw new ErroApi(400, "Situação da renovação inválida.");

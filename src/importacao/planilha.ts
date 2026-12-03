@@ -127,6 +127,9 @@ export interface LinhaPlanilha {
   ultimaAtualizacao: Data | null;
   onboarding: { plataforma: boolean; embarque: boolean; formacao1: boolean; formacao2: boolean } | null;
   npsPrimeiro: number | null;
+  /** Tabela de negociações do Dashboard. */
+  novoAcv: number | null;
+  acvAdicional: number | null;
   usoPct: number | null;
   tickets: number | null;
 }
@@ -200,6 +203,8 @@ export function lerPlanilha(wb: ExcelJS.Workbook): Planilha {
         ultimaAtualizacao: null,
         onboarding: null,
         npsPrimeiro: null,
+        novoAcv: null,
+        acvAdicional: null,
         usoPct: null,
         tickets: null,
       };
@@ -273,6 +278,29 @@ export function lerPlanilha(wb: ExcelJS.Workbook): Planilha {
     if (e) e.npsPrimeiro = numero(bruto[12] ?? null);
   }
 
+  // Dashboard: tabela "Negociações" (Escola, …, ACV Atual, Novo ACV, ACV adicional), até a linha de total
+  const dash = wb.worksheets.find((w) => w.name.trim().toLowerCase() === "dashboard");
+  if (dash) {
+    let cab: Record<string, number> | null = null;
+    for (let n = 1; n <= dash.rowCount; n++) {
+      const r = (dash.getRow(n).values as ExcelJS.CellValue[]).map((x) => valor(x));
+      if (!cab) {
+        if (texto(r[1] ?? null) === "Escola" && r.some((x) => texto(x) === "ACV adicional"))
+          cab = Object.fromEntries(r.map((x, i) => [texto(x) ?? "", i]).filter(([k]) => k));
+        continue;
+      }
+      const nome = texto(r[1] ?? null);
+      if (!nome || /^total/i.test(nome)) break;
+      if (ehDiagnosticoEm(nome) || !porChave.has(chaveEscola(nome))) {
+        ignoradas.push({ aba: "Dashboard", nome, motivo: "não está nas abas de cadastro" });
+        continue;
+      }
+      const e = escola(nome, "Dashboard")!;
+      e.novoAcv = numero(r[cab["Novo ACV"]!] ?? null);
+      e.acvAdicional = numero(r[cab["ACV adicional"]!] ?? null);
+    }
+  }
+
   const config = new Map<string, number | null>();
   for (const { bruto } of linhas(aba(wb, "Config"), 3)) {
     const k = texto(bruto[1] ?? null);
@@ -331,7 +359,7 @@ export function usoEsperado(plano: string | null, ideal: Planilha["usoIdeal"]): 
   return null;
 }
 
-/** Escolas cujo potencial de expansão não entra no ACV adicional (pedido de 03/12/2026: Maple Bear). */
+/** Escolas que não entram no ACV adicional (pedido de 03/12/2026: Maple Bear). */
 export const SEM_ADICIONAL = new Set(["maple bear"]);
 
 const reais = (n: number) =>
@@ -347,7 +375,7 @@ export interface EscolaImportada {
   fase: Fase;
   adocaoOk: boolean;
   etapas: Etapa[];
-  renovacao: { status: StatusRenovacao; vencimento: Data | null } | null;
+  renovacao: { status: StatusRenovacao; vencimento: Data | null; novoAcv: number | null; acvAdicional: number | null } | null;
   saida: { motivo: "Outro"; obs: string } | null;
   uso: { progresso: number; esperado: number | null } | null;
   nps: number | null;
@@ -393,7 +421,7 @@ export function converter(l: LinhaPlanilha, ideal: Planilha["usoIdeal"], hoje?: 
 
   const exp: string[] = [];
   if (l.expansaoSeries) exp.push(`Séries para expandir: ${l.expansaoSeries}.`);
-  if (l.potencial && !SEM_ADICIONAL.has(l.chave)) exp.push(`Potencial: ${reais(l.potencial)}.`);
+  if (l.potencial) exp.push(`Potencial: ${reais(l.potencial)}.`);
   if (l.objetivo) exp.push(`Objetivo: ${l.objetivo}.`);
 
   const partes: string[] = [];
@@ -424,7 +452,10 @@ export function converter(l: LinhaPlanilha, ideal: Planilha["usoIdeal"], hoje?: 
     fase,
     adocaoOk: fase !== "Implantação",
     etapas,
-    renovacao: status ? { status, vencimento } : vencimento ? { status: "Em aberto", vencimento } : null,
+    renovacao:
+      status || vencimento || l.novoAcv != null || l.acvAdicional != null
+        ? { status: status ?? "Em aberto", vencimento, novoAcv: l.novoAcv, acvAdicional: SEM_ADICIONAL.has(l.chave) ? null : l.acvAdicional }
+        : null,
     saida: (l.pipeline ?? "").toLowerCase().includes("fechará as portas")
       ? { motivo: "Outro", obs: 'A escola vai encerrar as atividades (planilha de controle: "Colégio fechará as portas").' }
       : null,
