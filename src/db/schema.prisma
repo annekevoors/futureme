@@ -292,7 +292,7 @@ model Pesquisa {
   id               String       @id @default(uuid()) @db.Uuid
   escolaId         String       @map("escola_id") @db.Uuid
   tipo             TipoPesquisa
-  nota             Int
+  nota             Int? // o painel permite registrar a data antes da nota
   data             DateTime     @db.Date
   papelRespondente String?      @map("papel_respondente")
 
@@ -318,11 +318,11 @@ model Renovacao {
 }
 
 model Saida {
-  escolaId String       @id @map("escola_id") @db.Uuid
-  motivo   MotivoSaida?
-  em       DateTime?    @db.Date
-  conversa Boolean      @default(false)
-  obs      String?
+  escolaId   String       @id @map("escola_id") @db.Uuid
+  motivo     MotivoSaida?
+  em         DateTime?    @db.Date
+  conversaEm DateTime?    @map("conversa_em") @db.Date // data da conversa de saída com o decisor
+  obs        String?
 
   escola Escola @relation(fields: [escolaId], references: [id])
 

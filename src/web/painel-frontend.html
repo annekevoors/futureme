@@ -119,29 +119,19 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--line2)}
 <main id="main"><div class="empty">Carregando painel…</div></main>
 </div>
 <div id="modal"></div>
+<script src="/dominio.js"></script>
 <script>
 {
 /* ============ MODELO 2027 ============ */
-const FASES=["Implantação","Adoção","Acompanhamento","Conclusão e renovação"];
-const ETAPAS=[
- {k:"passagem",n:"Passagem do Comercial",resp:"Comercial",d:"Ficha de passagem registrada e CS avisado"},
- {k:"ambSol",n:"Ambiente solicitado",resp:"CS",d:"Pedido pelo formulário único"},
- {k:"ambLib",n:"Ambiente liberado",resp:"Tecnologia",d:"Ambiente criado e código gerado"},
- {k:"boasVindas",n:"Boas-vindas",resp:"CS",d:"E-mail com link de agendamento"},
- {k:"kickoff",n:"Kickoff",resp:"CS",d:"Pessoas-chave, objetivos, calendário e primeira aula agendada"},
- {k:"treinamento",n:"Treinamento",resp:"CS",d:"Professores responsáveis treinados"},
- {k:"cadastro",n:"Cadastro pronto",resp:"Escola + CS",d:"100% dos professores e 70% dos alunos"},
- {k:"primeiraAula",n:"Primeira aula",resp:"CS",d:"Aula acompanhada pelo CS"}];
-const PAPEIS=["Decisor","Ponto focal","Professores","Outro"];
-const TIPOS=["Contato","Kickoff","Treinamento","Plantão de dúvidas","Reunião de resultados","Negociação","Conversa de saída","Outro"];
-const REN=["Em aberto","Proposta enviada","Em fechamento","Em assinatura","Renovado","Não renovado"];
-const MOTIVOS=["Preço","Baixo uso","Troca de gestão","Orçamento","Concorrente","Outro"];
-const DEF={equipe:["Ana","Felipe"],pesos:{uso:40,progresso:30,relac:15,nps:10,csat:5},faixas:{saudavel:70,atencao:40},prazoCadastro:30,adocaoSemanas:8,rotinas:{}};
+/* As constantes e as regras vêm de src/domain (empacotado em /dominio.js), as mesmas do servidor. */
+const D=window.Dominio;
+const FASES=D.FASES,ETAPAS=D.ETAPAS,PAPEIS=D.PAPEIS,TIPOS=D.TIPOS_INTERACAO,REN=D.STATUS_RENOVACAO,MOTIVOS=D.MOTIVOS_SAIDA;
+const DEF={...D.CONFIG_PADRAO,equipe:[]};
 
 /* ============ ESTADO E UTILITÁRIOS ============ */
 const COLLS=["escolas","tarefas","interacoes","config","execucoes"];
 const S={escolas:{},tarefas:{},interacoes:{},config:{},execucoes:{}};
-let db=null,userApi=null,ME={id:null,name:""},loaded=new Set(),booted=false,UI={f:{},tf:{st:"aberta"}};
+let online=false,semLogin=null,ME={id:null,name:"",papel:null},loaded=new Set(),booted=false,UI={f:{},tf:{st:"aberta"}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
@@ -151,13 +141,12 @@ function pathObj(p,v){const ks=p.split(".");const o={};let c=o;ks.forEach((k,i)=
 const get=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
 const pad=n=>String(n).padStart(2,"0");
 const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
-const today=()=>iso(new Date());
+const today=()=>D.hojeSaoPaulo();
 const pd=s=>{if(!s)return null;const[y,m,d]=String(s).slice(0,10).split("-").map(Number);return y&&m?new Date(y,m-1,d||1):null};
 const fmt=s=>{if(!s)return"—";const[y,m,d]=String(s).slice(0,10).split("-");return d+"/"+m+"/"+y};
-const days=(a,b)=>{const x=pd(a),y=pd(b||today());return x&&y?Math.round((y-x)/864e5):null};
-const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
-const bizAdd=(s,n)=>{let d=pd(s);while(n>0){d.setDate(d.getDate()+1);if(d.getDay()%6)n--}return iso(d)};
-const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const days=(a,b)=>D.days(a,b||today());
+const addD=(s,n)=>D.addD(s,n);
+const bizAdd=(s,n)=>D.bizAdd(s,n,CTX().feriados);
 const pct=v=>v==null||v===""||isNaN(v)?"—":Math.round(v)+"%";
 const brl=v=>v==null||v===""||isNaN(v)?"—":Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
 const cfg=()=>merge(clone(DEF),S.config.main||{});
@@ -169,114 +158,56 @@ const intsOf=id=>Object.entries(S.interacoes).map(([k,i])=>({...i,id:k})).filter
 const tarefasOf=id=>Object.entries(S.tarefas).map(([k,t])=>({...t,id:k})).filter(t=>t.escolaId===id);
 function lastInt(id,f){const l=intsOf(id).filter(f||(()=>true));return l.length?l[0].data:null}
 
-/* ============ GRAVAÇÃO ============ */
-const queues={};let inflight=0;
-function write(coll,id,patch,replace){const prev=S[coll][id];const next=replace?patch:merge(clone(prev||{}),patch);S[coll][id]=next;
-  if(!db){toast("Sem conexão com o banco: nada foi salvo.",1);return Promise.resolve()}
-  const p=coll+"/"+id;inflight++;sync("busy","Salvando…");
-  const run=()=>(replace||!prev?db.doc(p).set(next):db.doc(p).update(patch));
-  return queues[p]=(queues[p]||Promise.resolve()).then(run).catch(e=>{console.error(e);sync("err","Erro ao salvar");toast("Não foi possível salvar ("+(e&&e.code||"erro")+").",1)}).finally(()=>{if(--inflight<=0){inflight=0;sync("","Salvo · tempo real")}})}
-function del(coll,id){delete S[coll][id];if(db)db.doc(coll+"/"+id).delete().catch(()=>toast("Não foi possível excluir.",1))}
+/* ============ API ============ */
+/* Tudo é lido e gravado pela API do servidor; /api/eventos (SSE) avisa as mudanças feitas por outras pessoas. */
+let inflight=0;
+async function api(method,url,body){
+  const r=await fetch(url,{method,credentials:"same-origin",headers:body!==undefined?{"Content-Type":"application/json"}:{},body:body!==undefined?JSON.stringify(body):undefined});
+  if(r.status===401){const j=await r.json().catch(()=>({}));semLogin=j.login||null;online=false;render();throw new Error("Sessão expirada. Entre de novo.")}
+  const j=r.status===204?null:await r.json().catch(()=>null);
+  if(!r.ok){const e=new Error((j&&j.erro)||("Erro "+r.status));e.status=r.status;e.detalhes=j&&j.detalhes;throw e}
+  return j}
+/* executa uma gravação com indicador de "Salvando…" e aviso de erro; devolve a resposta ou null */
+async function salvar(prom,okMsg){inflight++;sync("busy","Salvando…");
+  try{const r=await prom;if(okMsg)toast(okMsg);return r}
+  catch(e){if(!e.status||e.status>=500)console.error(e);toast(e.message+(e.detalhes?" ("+e.detalhes.join("; ")+")":""),1);render();return null}
+  finally{if(--inflight<=0){inflight=0;sync("","Salvo · tempo real")}}}
+/* pausas ainda sem as duas datas ficam só no navegador até serem preenchidas */
+function aplicarEscola(doc){if(!doc||!doc.id)return;const prev=S.escolas[doc.id];const rasc=((prev&&prev.pausas)||[]).filter(p=>!p.de||!p.ate);
+  S.escolas[doc.id]={...doc,pausas:[...(doc.pausas||[]),...rasc]};soon()}
+const carregar={
+  escolas:async id=>{if(id){try{aplicarEscola(await api("GET","/api/escolas/"+id))}catch(e){if(e.status===404){delete S.escolas[id];soon()}else throw e}return}
+    const l=await api("GET","/api/escolas");const o={};l.forEach(e=>{const prev=S.escolas[e.id];const rasc=((prev&&prev.pausas)||[]).filter(p=>!p.de||!p.ate);o[e.id]={...e,pausas:[...(e.pausas||[]),...rasc]}});S.escolas=o},
+  tarefas:async()=>{const l=await api("GET","/api/tarefas");S.tarefas=Object.fromEntries(l.map(t=>[t.id,t]))},
+  interacoes:async()=>{const l=await api("GET","/api/interacoes");S.interacoes=Object.fromEntries(l.map(i=>[i.id,i]))},
+  config:async()=>{S.config.main=await api("GET","/api/config")},
+  execucoes:async()=>{const l=await api("GET","/api/motor/execucoes");S.execucoes=Object.fromEntries(l.map(x=>[x.id,{...x,por:x.porNome}]))}};
+carregar.usuarios=carregar.config;
+const recarga={};
+function recarregar(tab,id){const k=tab+(tab==="escolas"&&id?":"+id:"");clearTimeout(recarga[k]);
+  recarga[k]=setTimeout(()=>{(carregar[tab]||(()=>Promise.resolve()))(tab==="escolas"?id:undefined).then(soon).catch(e=>console.error(tab,e))},250)}
 
 /* ============ PAUSA LETIVA, FASE, HEALTH SCORE ============ */
-const emPausa=(e,d)=>{d=d||today();return(e.pausas||[]).some(p=>p.de&&p.ate&&d>=p.de&&d<=p.ate)};
-const fase=e=>FASES.includes(e.fase)?e.fase:"Implantação";
-function etapaAtual(e){const im=e.impl||{};const x=ETAPAS.find(s=>!im[s.k]);return x||null}
-function criticos(e){const h=e.uso||{},out=[],pz=emPausa(e),c=cfg();
-  if((e.pontoFocalStatus||"")==="Saiu, sem substituto")out.push("Ponto focal saiu sem substituto definido");
-  if(!pz&&+h.semanasSemAcesso>=3)out.push(h.semanasSemAcesso+" semanas letivas seguidas sem acessos");
-  if(e.nps&&e.nps.nota!=null&&e.nps.nota!==""&&+e.nps.nota<=6&&e.nps.papel==="Decisor")out.push("NPS detrator dado pelo decisor");
-  if(e.chamadoRecorrente)out.push("Chamados recorrentes sobre o mesmo problema sem solução");
-  if(fase(e)==="Adoção"&&e.faseDesde&&days(e.faseDesde)>7*c.adocaoSemanas&&!e.adocaoOk)out.push("Adoção passou de "+c.adocaoSemanas+" semanas sem a escola ficar Saudável");
-  return out}
-function health(e){const c=cfg(),w=c.pesos,u=e.uso||{};const pf=(e.pessoas||{}).pontoFocal||{};const lc=lastInt(e.id);const dc=lc?days(lc):null;
-  const n=v=>v==null||v===""||isNaN(+v)?null:+v;
-  const comps=[
-   {k:"uso",l:"Uso",p:+w.uso,v:n(u.acessoSemanal)==null?null:Math.min(1,n(u.acessoSemanal)/100),r:n(u.acessoSemanal)==null?"sem dado":pct(u.acessoSemanal)+" acessaram na semana"},
-   {k:"progresso",l:"Progresso",p:+w.progresso,v:n(u.progresso)==null||!n(u.esperado)?null:Math.min(1,n(u.progresso)/n(u.esperado)),r:n(u.progresso)==null?"sem dado":pct(u.progresso)+" de "+pct(u.esperado)+" esperado"},
-   {k:"relac",l:"Relacionamento",p:+w.relac,v:((pf.nome&&e.pontoFocalStatus!=="Saiu, sem substituto"?1:0)+(dc==null?0:dc<=30?1:dc<=60?.5:0))/2,r:(pf.nome?"ponto focal registrado":"sem ponto focal")+" · "+(dc==null?"sem contato":"último contato há "+dc+" dias")},
-   {k:"nps",l:"NPS",p:+w.nps,v:e.nps&&n(e.nps.nota)!=null?n(e.nps.nota)/10:null,r:e.nps&&n(e.nps.nota)!=null?e.nps.nota+" de 10":"ainda sem NPS"},
-   {k:"csat",l:"CSAT",p:+w.csat,v:e.csat&&n(e.csat.nota)!=null?(n(e.csat.nota)-1)/4:null,r:e.csat&&n(e.csat.nota)!=null?e.csat.nota+" de 5":"ainda sem CSAT"}];
-  const av=comps.filter(x=>x.v!=null),pw=av.reduce((s,x)=>s+x.p,0),tot=comps.reduce((s,x)=>s+x.p,0);
-  const score=pw?Math.round(av.reduce((s,x)=>s+x.v*x.p,0)/pw*100):null;const cr=criticos(e);
-  const st=cr.length?"Em risco":score==null?null:score>=c.faixas.saudavel?"Saudável":score>=c.faixas.atencao?"Atenção":"Em risco";
-  return{score,comps,cov:tot?pw/tot:0,st,cr}}
+/* Calculados no navegador para resposta imediata, com o mesmo módulo de regras do servidor. */
+let _ctx=null,_ctxK="";
+function CTX(){const k=today()+JSON.stringify(S.config.main||{});if(k!==_ctxK){_ctxK=k;_ctx=D.criarCtx({hoje:today(),config:cfg()})}return _ctx}
+const agg=e=>({...e,interacoes:intsOf(e.id).map(i=>({data:i.data,tipo:i.tipo}))});
+const emPausa=(e,d)=>D.emPausa(e,d||today());
+const fase=e=>D.fase(e);
+const etapaAtual=e=>D.etapaAtual(e);
+const criticos=e=>D.criticos(agg(e),CTX());
+function health(e){const h=D.health(agg(e),CTX());return{score:h.score,comps:h.componentes.map(c=>({k:c.k,l:c.nome,p:c.peso,v:c.valor,r:c.resumo})),cov:h.cobertura,st:h.status,cr:h.criticos}}
+const prazoEtapa=(e,k)=>D.prazoEtapa(e,k,CTX());
 const tone=st=>st==="Saudável"?"ok":st==="Atenção"?"warn":st==="Em risco"?"bad":"";
 const stChip=h=>h.st?`<span class="chip ${tone(h.st)}"><span class="d"></span>${h.st}${h.score!=null?" · "+h.score:""}</span>`:`<span class="chip">Sem dados</span>`;
 
-/* prazo de cada etapa da implantação, a partir da etapa anterior */
-function prazoEtapa(e,k){const im=e.impl||{},a=e.dataAssinatura,c=cfg();if(!a)return null;
-  switch(k){case"passagem":return bizAdd(a,1);case"ambSol":return im.passagem?bizAdd(im.passagem,1):null;case"ambLib":return im.ambSol?bizAdd(im.ambSol,3):null;
-   case"boasVindas":return im.ambLib?bizAdd(im.ambLib,1):null;case"kickoff":return im.boasVindas?addD(im.boasVindas,7):null;case"treinamento":return im.kickoff?addD(im.kickoff,7):null;
-   case"cadastro":return addD(a,+c.prazoCadastro);case"primeiraAula":return(e.calendario||{}).primeiraAulaAgendada||null}return null}
-
 /* ============ ROTINAS AUTOMÁTICAS ============ */
-/* cada rotina devolve as tarefas que a situação da escola pede agora; o motor grava as novas e resolve as que deixaram de valer */
-const ROTINAS=[
- {id:"passagem",g:"Implantação",impl:1,pri:1,n:"Ficha de passagem do Comercial",gat:"Contrato assinado sem ficha de passagem",acao:"Registrar a ficha de passagem e avisar o CS",prazo:"1 dia útil após a assinatura",
-  run:e=>!(e.impl||{}).passagem&&e.dataAssinatura?[{c:"",t:"Registrar a ficha de passagem e avisar o CS",w:"Contrato assinado em "+fmt(e.dataAssinatura)+".",p:prazoEtapa(e,"passagem"),r:"Comercial"}]:[]},
- {id:"ambiente",g:"Implantação",impl:1,pri:1,n:"Solicitação e liberação do ambiente",gat:"Passagem feita e ambiente pendente",acao:"Solicitar pelo formulário único (CS) e liberar (Tecnologia)",prazo:"1 dia útil para solicitar, 3 dias úteis para liberar",
-  run:e=>{const im=e.impl||{};if(im.passagem&&!im.ambSol)return[{c:"sol",t:"Solicitar o ambiente pelo formulário único",w:"Passagem registrada em "+fmt(im.passagem)+".",p:prazoEtapa(e,"ambSol"),r:"CS"}];if(im.ambSol&&!im.ambLib)return[{c:"lib",t:"Cobrar a liberação do ambiente com a Tecnologia",w:"Solicitado em "+fmt(im.ambSol)+".",p:prazoEtapa(e,"ambLib"),r:"Tecnologia"}];return[]}},
- {id:"boasvindas",g:"Implantação",impl:1,pri:1,n:"E-mail de boas-vindas e alerta de falta de agendamento",gat:"Ambiente liberado; depois, kickoff sem agendamento",acao:"Enviar boas-vindas com link de agendamento; ligar se não houver agendamento",prazo:"Dia seguinte à liberação; ligação 2 dias úteis após o e-mail",
-  run:e=>{const im=e.impl||{};if(im.ambLib&&!im.boasVindas)return[{c:"email",t:"Enviar o e-mail de boas-vindas com link de agendamento",w:"Ambiente liberado em "+fmt(im.ambLib)+".",p:prazoEtapa(e,"boasVindas"),r:"CS"}];
-   if(im.boasVindas&&!im.kickoffAgendado&&!im.kickoff&&days(bizAdd(im.boasVindas,2))>=0)return[{c:"ligar",t:"Ligar para a escola: kickoff ainda sem agendamento",w:"Boas-vindas enviado em "+fmt(im.boasVindas)+" e nenhum agendamento em 2 dias úteis.",p:bizAdd(im.boasVindas,2),r:"CS"}];return[]}},
- {id:"kickoff",g:"Implantação",impl:1,pri:1,n:"Kickoff com a primeira aula agendada",gat:"Boas-vindas enviado e kickoff pendente; ou kickoff feito sem data da primeira aula",acao:"Realizar o kickoff e sair com a primeira aula agendada",prazo:"Até 7 dias após as boas-vindas",
-  run:e=>{const im=e.impl||{},k=e.calendario||{};if(im.boasVindas&&!im.kickoff)return[{c:"",t:"Realizar o kickoff",w:"Pauta: pessoas-chave, objetivos, calendário letivo e agendamento da primeira aula.",p:prazoEtapa(e,"kickoff"),r:"CS"}];
-   if(im.kickoff&&!k.primeiraAulaAgendada)return[{c:"aula",t:"Registrar a data da primeira aula combinada no kickoff",w:"A escola deve sair do kickoff com a primeira aula agendada.",p:im.kickoff,r:"CS"}];return[]}},
- {id:"treinamento",g:"Implantação",impl:1,pri:1,n:"Treinamento dos professores",gat:"Kickoff feito e treinamento pendente",acao:"Treinar os professores responsáveis",prazo:"Até 7 dias após o kickoff",
-  run:e=>{const im=e.impl||{};return im.kickoff&&!im.treinamento?[{c:"",t:"Treinar os professores responsáveis",w:"Kickoff em "+fmt(im.kickoff)+".",p:prazoEtapa(e,"treinamento"),r:"CS"}]:[]}},
- {id:"cadastro",g:"Implantação",impl:1,pri:1,n:"Cadastro pronto no prazo operacional",gat:"Cadastro incompleto a 7 dias do prazo de 30 dias ou da primeira aula",acao:"Cobrar o cadastro: 100% dos professores e 70% dos alunos",prazo:"30 dias corridos após a assinatura, sempre antes da primeira aula",
-  run:e=>{const im=e.impl||{};if(im.cadastro||!e.dataAssinatura)return[];const p1=prazoEtapa(e,"cadastro"),p2=(e.calendario||{}).primeiraAulaAgendada;const p=p2&&p2<p1?p2:p1;return days(p)>=-7?[{c:"",t:"Garantir o cadastro de professores e alunos",w:"Meta: 100% dos professores responsáveis e 70% dos alunos contratados até "+fmt(p)+".",p,r:"Escola + CS"}]:[]}},
- {id:"primeiraaula",g:"Implantação",impl:1,pri:1,n:"Acompanhamento da primeira aula",gat:"Primeira aula agendada e não acompanhada",acao:"Acompanhar a aula e registrar o marco (a escola passa para Adoção)",prazo:"Data da primeira aula",
-  run:e=>{const k=e.calendario||{};return k.primeiraAulaAgendada&&!(e.impl||{}).primeiraAula&&days(k.primeiraAulaAgendada)>=-3?[{c:"",t:"Acompanhar a primeira aula",w:"Agendada para "+fmt(k.primeiraAulaAgendada)+". Ao registrar, a escola passa para Adoção.",p:k.primeiraAulaAgendada,r:"CS"}]:[]}},
- {id:"csat",g:"Pesquisas",pri:2,n:"CSAT após a primeira aula",gat:"Primeira aula acompanhada e sem CSAT",acao:"Enviar o CSAT (uma pergunta, 1 a 5) a professores e ponto focal",prazo:"2 dias úteis após a primeira aula",pausa:1,
-  run:e=>{const pa=(e.impl||{}).primeiraAula;return pa&&!(e.csat&&e.csat.nota)?[{c:"",t:"Enviar o CSAT da primeira aula",w:"Respondem os professores e o ponto focal que participaram da aula.",p:bizAdd(pa,2),r:"CS"}]:[]}},
- {id:"nps",g:"Pesquisas",pri:2,n:"NPS 3 meses após a primeira aula",gat:"90 dias da primeira aula e sem NPS",acao:"Enviar o NPS ao decisor e ao ponto focal, separado dos professores",prazo:"90 dias após a primeira aula",pausa:1,
-  run:e=>{const pa=(e.impl||{}).primeiraAula;return pa&&days(pa)>=83&&!(e.nps&&e.nps.nota!=null&&e.nps.nota!=="")?[{c:"",t:"Enviar o NPS de 3 meses",w:"Primeira aula em "+fmt(pa)+". Respondem o decisor e o ponto focal.",p:addD(pa,90),r:"CS"}]:[]}},
- {id:"adocao",g:"Adoção",pri:1,n:"Contatos após as aulas 2, 4 e 6",gat:"Escola em Adoção atinge a aula 2, 4 ou 6",acao:"Contato com o ponto focal sobre o andamento das aulas",prazo:"2 dias úteis depois de atingir a aula",pausa:1,
-  run:e=>{if(fase(e)!=="Adoção")return[];const a=+((e.uso||{}).aulasAplicadas)||0;return[6,4,2].filter(n=>a>=n).slice(0,1).map(n=>({c:"aula"+n,t:"Contato com o ponto focal após a aula "+n,w:"A escola já aplicou "+a+" aulas. Entender como foram e o que travou.",p:bizAdd(today(),2),r:"CS",fixo:1}))}},
- {id:"adocaofim",g:"Adoção",pri:2,n:"Saída da Adoção",gat:"4 semanas ou mais em Adoção com o Health Score Saudável; ou 8 semanas sem ficar Saudável",acao:"Mover para Acompanhamento, ou tratar como Em risco",prazo:"Na semana em que acontecer",
-  run:e=>{if(fase(e)!=="Adoção"||!e.faseDesde)return[];const h=health(e),c=cfg(),d=days(e.faseDesde);
-   if(h.st==="Saudável"&&d>=28)return[{c:"ok",t:"Confirmar 4 semanas Saudável e mover para Acompanhamento",w:"Em Adoção desde "+fmt(e.faseDesde)+" e com o Health Score Saudável.",p:bizAdd(today(),3),r:"CS",fixo:1}];
-   if(d>7*c.adocaoSemanas&&h.st!=="Saudável")return[{c:"risco",t:"Adoção vencida: escola vai para Em risco",w:"Mais de "+c.adocaoSemanas+" semanas letivas em Adoção sem ficar Saudável. Montar plano de recuperação.",p:bizAdd(today(),3),r:"CS",fixo:1}];return[]}},
- {id:"atencao",g:"Health Score",semImpl:1,pri:2,n:"Alerta de Atenção",gat:"Health Score entre 40 e 69",acao:"Contato com o ponto focal e plano de ação registrado",prazo:"Até 5 dias úteis",pausa:1,
-  run:e=>health(e).st==="Atenção"?[{c:mes(),t:"Contato com o ponto focal e plano de ação (Atenção)",w:"Health Score "+health(e).score+".",p:bizAdd(today(),5),r:"CS",fixo:1}]:[]},
- {id:"risco",g:"Health Score",semImpl:1,pri:2,n:"Alerta de Em risco",gat:"Health Score abaixo de 40 ou evento crítico",acao:"Reunião com o ponto focal e, se necessário, com o decisor",prazo:"Até 3 dias úteis",pausa:1,
-  run:e=>{const h=health(e);return h.st==="Em risco"?[{c:mes(),t:"Reunião com o ponto focal (Em risco)",w:(h.cr.length?h.cr.join("; "):"Health Score "+h.score)+".",p:bizAdd(today(),3),r:"CS",fixo:1}]:[]}},
- {id:"detrator",g:"Health Score",pri:2,n:"Retorno a detrator de NPS",gat:"NPS de 0 a 6",acao:"Retorno ao respondente para entender o motivo",prazo:"Até 48 horas",
-  run:e=>e.nps&&e.nps.nota!==""&&e.nps.nota!=null&&+e.nps.nota<=6?[{c:e.nps.data||"x",t:"Retorno ao detrator de NPS ("+e.nps.nota+")",w:"Respondente: "+(e.nps.papel||"não informado")+".",p:addD(e.nps.data||today(),2),r:"CS",fixo:1}]:[]},
- {id:"troca",g:"Health Score",pri:2,n:"Troca de responsável na escola",gat:"Troca do ponto focal ou do professor responsável sinalizada",acao:"Apresentar a plataforma ao novo responsável e oferecer treinamento",prazo:"Até 3 dias úteis",
-  run:e=>e.trocaEm&&!lastInt(e.id,i=>i.data>=e.trocaEm)?[{c:e.trocaEm,t:"Contato com o novo responsável",w:"Troca sinalizada em "+fmt(e.trocaEm)+".",p:bizAdd(e.trocaEm,3),r:"CS"}]:[]},
- {id:"resultados",g:"Acompanhamento",pri:2,n:"Reuniões de resultados",gat:"Fim do bimestre ou trimestre sem reunião de resultados",acao:"Reunião de resultados com o ponto focal (decisor ao menos 1 vez por semestre)",prazo:"60 dias (bimestral) ou 90 dias (trimestral) desde a última",pausa:1,
-  run:e=>{if(!["Acompanhamento","Conclusão e renovação"].includes(fase(e)))return[];const k=e.calendario||{};const lim=k.organizacao==="Trimestral"?90:60;const l=lastInt(e.id,i=>i.tipo==="Reunião de resultados")||e.faseDesde;return l&&days(l)>=lim?[{c:l,t:"Reunião de resultados ("+(k.organizacao||"Bimestral").toLowerCase()+")",w:"Última em "+fmt(l)+". Pauta: uso, progresso, objetivos da escola, boas práticas e plano de ação.",p:bizAdd(today(),5),r:"CS",fixo:1}]:[]}},
- {id:"plantao",g:"Acompanhamento",pri:3,n:"Plantões de dúvidas",gat:"Intervalo do plantão da escola vencido",acao:"Plantão de dúvidas, pode ser coletivo",prazo:"Bimestral, trimestral ou conforme a necessidade",pausa:1,
-  run:e=>{if(!["Adoção","Acompanhamento"].includes(fase(e)))return[];const f=(e.calendario||{}).plantao||"Bimestral";if(f==="Conforme a necessidade")return[];const lim=f==="Trimestral"?90:60;const l=lastInt(e.id,i=>i.tipo==="Plantão de dúvidas")||(e.impl||{}).primeiraAula;return l&&days(l)>=lim?[{c:l,t:"Plantão de dúvidas ("+f.toLowerCase()+")",w:"Último plantão ou primeira aula em "+fmt(l)+".",p:bizAdd(today(),5),r:"CS",fixo:1}]:[]}},
- {id:"janela",g:"Renovação",pri:2,n:"Janela de decisão da escola",gat:"Faltam 60 dias para a escola decidir os parceiros do próximo ano",acao:"Mover para Conclusão e renovação e marcar a reunião de encerramento do ciclo",prazo:"60 dias antes da decisão da escola",
-  run:e=>{const d=(e.calendario||{}).decisaoParceiros;return d&&days(today(),d)<=60&&days(today(),d)>=0&&fase(e)!=="Conclusão e renovação"&&!["Renovado","Não renovado"].includes((e.renovacao||{}).status)?[{c:d,t:"Iniciar Conclusão e renovação",w:"A escola decide os parceiros em "+fmt(d)+". Reunião de resultados e encerramento antes dessa data.",p:bizAdd(today(),5),r:"CS"}]:[]}},
- {id:"regua",g:"Renovação",pri:2,n:"Régua de renovação 60 e 30 dias",gat:"60 e 30 dias antes do vencimento",acao:"Enviar a proposta (60 dias); fechar e atualizar os dados contratuais (30 dias); assinar pelo Clicksign",prazo:"60 e 30 dias antes do vencimento",
-  run:e=>{const r=e.renovacao||{};if(!r.vencimento||["Renovado","Não renovado"].includes(r.status))return[];const d=days(today(),r.vencimento),o=[];
-   if(d<=60&&(r.status||"Em aberto")==="Em aberto")o.push({c:"60:"+r.vencimento,t:"Enviar a proposta de renovação",w:"Vencimento em "+fmt(r.vencimento)+" ("+d+" dias).",p:addD(r.vencimento,-60),r:"CS"});
-   if(d<=30&&!["Em assinatura"].includes(r.status))o.push({c:"30:"+r.vencimento,t:"Fechar a renovação e atualizar os dados contratuais",w:"Vencimento em "+fmt(r.vencimento)+" ("+d+" dias). Atendimento personalizado e assinatura pelo Clicksign.",p:addD(r.vencimento,-30),r:"CS"});return o}},
- {id:"saida",g:"Renovação",pri:3,n:"Saída do cliente e reconquista",gat:"Contrato não renovado",acao:"Conversa de saída e motivo padronizado; contato de reconquista após 6 meses",prazo:"Na saída e 6 meses depois",
-  run:e=>{const r=e.renovacao||{},s=e.saida||{};if(r.status!=="Não renovado")return[];const o=[];if(!s.motivo)o.push({c:"motivo",t:"Conversa de saída com o decisor e motivo registrado",w:"Lista padronizada: preço, baixo uso, troca de gestão, orçamento, concorrente ou outro.",p:bizAdd(s.em||today(),5),r:"CS"});
-   if(s.em&&days(s.em)>=175)o.push({c:"reconquista",t:"Contato de reconquista",w:"Saída em "+fmt(s.em)+". Motivo: "+(s.motivo||"não registrado")+".",p:addD(s.em,182),r:"CS"});return o}}];
+/* As rotinas e o motor rodam no servidor (todo dia e depois de cada gravação). Aqui fica só a descrição. */
+const ROTINAS=D.ROTINAS.map(r=>({id:r.id,g:r.grupo,pri:r.pri,n:r.nome,gat:r.gatilho,acao:r.acao,prazo:r.prazo,pausa:r.pausa?1:0}));
 const ROT=Object.fromEntries(ROTINAS.map(r=>[r.id,r]));
-const mes=()=>today().slice(0,7);
 const rotAtiva=id=>((cfg().rotinas||{})[id]||{}).ativa!==false;
-const keyOf=(rid,eid,c)=>("a_"+rid+"_"+eid+"_"+c).replace(/[^A-Za-z0-9_-]/g,"-");
-function avaliar(){const out={};ativas().forEach(e=>{const pz=emPausa(e);ROTINAS.forEach(r=>{if(!rotAtiva(r.id))return;if(pz&&r.pausa)return;if(r.impl&&fase(e)!=="Implantação")return;if(r.semImpl&&fase(e)==="Implantação")return;let l=[];try{l=r.run(e)||[]}catch(x){console.error(r.id,x)}l.forEach(t=>{const id=keyOf(r.id,e.id,t.c);out[id]={...t,regra:r.id,escolaId:e.id}})})});return out}
-let motorT=null,motorBusy=false;
-function agendarMotor(){clearTimeout(motorT);motorT=setTimeout(motor,1500)}
-async function motor(manual){if(!db||motorBusy||loaded.size<COLLS.length)return;motorBusy=true;let novas=0,resolv=0,reab=0;
-  try{const want=avaliar();const T=today();
-   for(const[id,t]of Object.entries(want)){const cur=S.tarefas[id];
-    if(!cur){novas++;await write("tarefas",id,{origem:"auto",regra:t.regra,escolaId:t.escolaId,titulo:t.t,porque:t.w,resp:t.r,prazo:t.p||T,status:"aberta",criadaEm:T},true)}
-    else if(cur.status==="resolvida"){reab++;await write("tarefas",id,{status:"aberta",porque:t.w,prazo:t.fixo?cur.prazo:(t.p||cur.prazo)})}}
-   for(const[id,t]of Object.entries(S.tarefas)){if(t.origem==="auto"&&t.status==="aberta"&&!want[id]&&S.escolas[t.escolaId]){resolv++;await write("tarefas",id,{status:"resolvida",resolvidaEm:T})}}
-   if(novas||resolv||reab||manual){const eid="x"+Date.now().toString(36);await write("execucoes",eid,{em:new Date().toISOString(),por:ME.name||null,novas,resolvidas:resolv,reabertas:reab,manual:!!manual},true);
-    Object.keys(S.execucoes).sort().slice(0,-30).forEach(k=>del("execucoes",k))}
-   if(manual)toast(`Rotinas executadas: ${novas} novas, ${resolv} resolvidas, ${reab} reabertas.`)}
-  catch(x){console.error(x)}finally{motorBusy=false}}
+async function motor(){const r=await salvar(api("POST","/api/motor/rodar"));if(!r)return;
+  toast(`Rotinas executadas: ${r.novas} novas, ${r.resolvidas} resolvidas, ${r.reabertas} reabertas.`);await Promise.all([carregar.tarefas(),carregar.execucoes()]);render()}
 
 /* ============ NAVEGAÇÃO ============ */
 const NAV=[["visao","Visão geral"],["implantacao","Implantações"],["escolas","Escolas"],["tarefas","Tarefas"],["rotinas","Rotinas automáticas"]];
@@ -286,7 +217,7 @@ function renderNav(){const r=route();const late=abertas().filter(t=>t.prazo<=tod
   $("#nav").innerHTML=NAV.map(([k,l])=>`<a class="nav ${r.v===k||(r.v==="escola"&&k==="escolas")?"on":""}" href="#${k}">${l}${k==="tarefas"&&late?`<b title="Vencidas ou para hoje">${late}</b>`:""}</a>`).join("")}
 let pending=false;
 function render(){renderNav();const m=$("#main");if(!booted)return;
-  if(!db){m.innerHTML=`<div class="top"><div><h1>Painel CS 2027</h1><p class="lead">O banco de dados não está disponível nesta visualização. Abra o painel pelo link publicado no claude.ai, com a sua conta, para ver e editar os dados.</p></div></div>`;return}
+  if(!online){m.innerHTML=`<div class="top"><div><h1>Painel CS 2027</h1><p class="lead">Entre com a sua conta da FutureMe para ver e editar os dados.</p></div></div>${semLogin?`<a class="btn pri" href="${esc(semLogin)}">Entrar com Google</a>`:'<div class="note">O login ainda não está configurado neste servidor (GOOGLE_CLIENT_ID).</div>'}`;return}
   if(loaded.size<COLLS.length){m.innerHTML='<div class="empty">Carregando dados…</div>';return}
   const r=route();const V={visao:vVisao,implantacao:vImpl,escolas:vEscolas,tarefas:vTarefas,rotinas:vRotinas,escola:()=>vEscola(r.id)};
   try{m.innerHTML=V[r.v]()}catch(x){console.error(x);m.innerHTML=`<div class="banner">Não foi possível montar esta tela: ${esc(x.message)}</div>`}}
@@ -343,7 +274,7 @@ function vTarefas(){const F=UI.tf;let l=Object.entries(S.tarefas).map(([id,t])=>
   <div class="row" style="margin-bottom:14px"><select class="inp" style="width:auto" data-tf="st">${opts([{v:"aberta",l:"Abertas"},{v:"feita",l:"Concluídas"},{v:"resolvida",l:"Resolvidas pela rotina"},{v:"dispensada",l:"Dispensadas"}],F.st,"Todas")}</select><select class="inp" style="width:auto" data-tf="r">${opts(resps,F.r,"Todo responsável")}</select><select class="inp" style="width:auto" data-tf="rg">${opts(ROTINAS.map(r=>({v:r.id,l:r.n})),F.rg,"Todas as rotinas")}</select></div>
   <div class="stack">${grp.map(([n,g])=>g.length||!n?`<div class="panel">${n?`<h2>${n} <span class="faint">${g.length}</span></h2>`:""}${g.map(t=>F.st==="aberta"?taskRow(t,1):`<div class="task"><div style="flex:1"><div class="t">${esc(t.titulo)}</div><div class="w"><a href="#escola-${esc(t.escolaId)}">${esc((S.escolas[t.escolaId]||{}).nome||"")}</a> · ${esc(t.status)}${t.feitaEm?" em "+fmt(t.feitaEm):t.resolvidaEm?" em "+fmt(t.resolvidaEm):""}${t.feitaPor?" por "+esc(t.feitaPor):""}</div></div>${t.status!=="aberta"?`<button class="btn sm" data-reabrir="${t.id}">Reabrir</button>`:""}</div>`).join("")||'<div class="empty">Nenhuma tarefa.</div>'}</div>`:"").join("")}</div>`}
 
-function vRotinas(){const c=cfg();const all=Object.values(S.tarefas);const ex=Object.entries(S.execucoes).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,8);const grupos=[...new Set(ROTINAS.map(r=>r.g))];
+function vRotinas(){const c=cfg();const all=Object.values(S.tarefas);const ex=Object.entries(S.execucoes).sort((a,b)=>String(b[1].em).localeCompare(String(a[1].em))).slice(0,8);const grupos=[...new Set(ROTINAS.map(r=>r.g))];
   return`<div class="top"><div><h1>Rotinas automáticas</h1><p class="lead">As automações da seção 12 do documento. Cada rotina lê os dados das escolas sempre que alguém abre o painel ou muda um dado, cria a tarefa com prazo e responsável, e resolve sozinha a tarefa que deixou de valer. Rotinas marcadas com pausa param durante férias e recessos.</p></div><button class="btn sun" data-act="rodar">Executar agora</button></div>
   <div class="grid gm"><div class="stack">${grupos.map(g=>`<div class="panel"><h2>${g}</h2>${ROTINAS.filter(r=>r.g===g).map(r=>{const on=rotAtiva(r.id);const ab=all.filter(t=>t.regra===r.id&&t.status==="aberta").length,fe=all.filter(t=>t.regra===r.id&&(t.status==="feita"||t.status==="resolvida")).length;
    return`<div class="rule"><label class="sw" title="${on?"Desligar":"Ligar"} a rotina"><input type="checkbox" data-rot="${r.id}" ${on?"checked":""} aria-label="Rotina ${esc(r.n)} ligada"><i></i></label>
@@ -358,7 +289,7 @@ function vRotinas(){const c=cfg();const all=Object.values(S.tarefas);const ex=Ob
     <div class="f"><label>Atenção a partir de</label><input class="inp" type="number" data-cfg="faixas.atencao" value="${c.faixas.atencao}"></div></div>
     <h3 style="margin-top:16px">Pesos do Health Score <span class="faint small">(somam ${Object.values(c.pesos).reduce((a,b)=>a+ +b,0)})</span></h3><div class="fields">${[["uso","Uso"],["progresso","Progresso"],["relac","Relacionamento"],["nps","NPS"],["csat","CSAT"]].map(([k,l])=>`<div class="f"><label>${l}</label><input class="inp" type="number" data-cfg="pesos.${k}" value="${c.pesos[k]}"></div>`).join("")}</div>
     <p class="small faint">Indicador sem dado fica fora do cálculo e o peso é redistribuído entre os preenchidos.</p>
-    <div class="f" style="margin-top:12px"><label>Time de CS (um nome por linha)</label><textarea class="inp" data-cfglist="equipe">${esc(c.equipe.join("\n"))}</textarea></div></div></div></div>`}
+    <div class="f" style="margin-top:12px"><label>Time de CS</label><div class="note">${c.equipe.length?c.equipe.map(esc).join(", "):"Ninguém ainda."} · Entra no time quem fizer login com a conta da FutureMe.</div></div>${ME.papel!=="admin"?'<p class="small faint">Só admins mudam as rotinas e os parâmetros.</p>':""}</div></div></div>`}
 
 function vEscola(id){const e0=S.escolas[id];if(!e0)return`<a href="#escolas">‹ Escolas</a><div class="empty">Escola não encontrada.</div>`;const e={...e0,id};const h=health(e);const tab=UI.tab||"geral";
   const TABS=[["geral","Visão geral"],["impl","Implantação"],["pessoas","Pessoas e calendário"],["saude","Uso e Health Score"],["renov","Renovação"],["hist","Histórico"]];
@@ -380,7 +311,7 @@ function vEscola(id){const e0=S.escolas[id];if(!e0)return`<a href="#escolas">‹
     ${ETAPAS.map(s=>{const p=prazoEtapa(e,s.k);const d=im[s.k];return`<div class="task"><div style="flex:1"><div class="t">${s.n}</div><div class="w">${esc(s.d)} · ${s.resp}</div></div><div style="text-align:right">${d?'<span class="chip ok">Concluída</span>':p?dueChip(p):'<span class="faint small">aguarda etapa anterior</span>'}</div><input class="inp" style="width:170px" type="date" data-b="impl.${s.k}" value="${esc(d||"")}" aria-label="Data de conclusão de ${esc(s.n)}"></div>`}).join("")}
     <label class="check" style="margin-top:12px"><input type="checkbox" data-bc="impl.kickoffAgendado" ${im.kickoffAgendado?"checked":""}> Kickoff já agendado pela escola (suspende o alerta de ligação)</label></div>`}
   if(tab==="pessoas"){const p=e.pessoas||{},k=e.calendario||{};body=`<div class="grid g2"><div class="panel"><h2>Pessoas-chave</h2>${[["decisor","Decisor","Direção ou mantenedora: decide a renovação e o orçamento"],["pontoFocal","Ponto focal","Coordenação pedagógica: conduz o projeto e é o contato principal"],["usuarios","Usuários","Professores que usam a plataforma"]].map(([r,l,d])=>`<h3 style="margin-top:14px">${l}</h3><p class="small faint" style="margin:-4px 0 8px">${d}</p><div class="fields">${B("pessoas."+r+".nome","Nome")}${B("pessoas."+r+".contato","E-mail ou telefone")}</div>`).join("")}
-    <h3 style="margin-top:18px">Troca de responsável</h3><div class="fields">${Sel("pontoFocalStatus","Situação do ponto focal",["Ativo","Em transição","Saiu, sem substituto"],null)}${B("trocaEm","Troca sinalizada em","date")}</div></div>
+    <h3 style="margin-top:18px">Troca de responsável</h3><div class="fields">${Sel("pontoFocalStatus","Situação do ponto focal",["Ativo","Em troca","Saiu, sem substituto"],null)}${B("trocaEm","Troca sinalizada em","date")}</div></div>
     <div class="panel"><h2>Calendário letivo</h2><div class="fields">${B("calendario.inicioAulas","Início das aulas","date")}${B("calendario.primeiraAulaAgendada","Primeira aula agendada","date")}${B("calendario.decisaoParceiros","Decisão de parceiros do próximo ano","date")}${B("calendario.fimAulas","Encerramento das aulas","date")}${Sel("calendario.organizacao","Organização",["Bimestral","Trimestral"])}${Sel("calendario.plantao","Frequência de plantões",["Bimestral","Trimestral","Conforme a necessidade"])}</div>
     <h3 style="margin-top:18px">Férias e recessos (pausa letiva)</h3><p class="small muted" style="margin-top:-4px">Nesses períodos as rotinas de contato, pesquisas e alertas de inatividade param.</p>
     ${(e.pausas||[]).map((x,i)=>`<div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><input class="inp" type="date" data-pz="${i}|de" value="${esc(x.de||"")}" aria-label="De"><input class="inp" type="date" data-pz="${i}|ate" value="${esc(x.ate||"")}" aria-label="Até"><input class="inp" data-pz="${i}|desc" value="${esc(x.desc||"")}" placeholder="Descrição"><button class="btn sm ghost danger" data-pzdel="${i}">Remover</button></div>`).join("")}
@@ -394,7 +325,7 @@ function vEscola(id){const e0=S.escolas[id];if(!e0)return`<a href="#escolas">‹
   if(tab==="renov"){const s=e.saida||{};body=`<div class="grid g2"><div class="panel"><h2>Renovação</h2><div class="fields">${B("renovacao.vencimento","Vencimento do contrato","date")}${Sel("renovacao.status","Situação",REN,null)}${B("renovacao.novoAcv","Novo ACV (R$)","number")}</div>
     <div class="f" style="margin-top:12px"><label>Sinais de expansão (novas séries, unidades, mais alunos)</label><textarea class="inp" data-b="expansao">${esc(e.expansao||"")}</textarea></div>
     <p class="note" style="margin-top:12px">Régua: proposta por e-mail 60 dias antes do vencimento; fechamento e atualização dos dados 30 dias antes; formalização pelo Clicksign. A conclusão do ciclo começa 60 dias antes da data de decisão de parceiros da escola.</p></div>
-    <div class="panel"><h2>Saída do cliente</h2>${(e.renovacao||{}).status==="Não renovado"?`<div class="fields">${Sel("saida.motivo","Motivo",MOTIVOS)}${B("saida.em","Data da saída","date")}${B("saida.conversa","Conversa de saída com o decisor","date")}</div><div class="f" style="margin-top:12px"><label>Detalhes</label><textarea class="inp" data-b="saida.obs">${esc(s.obs||"")}</textarea></div>`:'<p class="muted">Preenchido quando a situação da renovação for Não renovado.</p>'}</div></div>`}
+    <div class="panel"><h2>Saída do cliente</h2>${(e.renovacao||{}).status==="Não renovado"?`<div class="fields">${Sel("saida.motivo","Motivo",MOTIVOS)}${B("saida.em","Data da saída","date")}${B("saida.conversaEm","Conversa de saída com o decisor","date")}</div><div class="f" style="margin-top:12px"><label>Detalhes</label><textarea class="inp" data-b="saida.obs">${esc(s.obs||"")}</textarea></div>`:'<p class="muted">Preenchido quando a situação da renovação for Não renovado.</p>'}</div></div>`}
   if(tab==="hist"){const all=tarefasOf(id).filter(t=>t.status!=="aberta").sort((a,b)=>(b.feitaEm||b.resolvidaEm||"").localeCompare(a.feitaEm||a.resolvidaEm||""));
     body=`<div class="grid g2"><div class="panel"><div class="row"><h2 style="margin:0">Interações</h2><span class="sp"></span><button class="btn sm" data-int="${esc(id)}">Registrar</button></div>${intsOf(id).map(i=>`<div class="task"><div style="flex:1"><div class="t">${esc(i.tipo)}${i.com?" com "+esc(i.com):""}</div><div class="w">${esc(i.resumo||"")}</div></div><span class="small faint">${fmt(i.data)}</span><button class="btn sm ghost danger" data-intdel="${i.id}" aria-label="Excluir interação">✕</button></div>`).join("")||'<div class="empty">Nenhuma interação.</div>'}</div>
     <div class="panel"><h2>Tarefas encerradas</h2>${all.map(t=>`<div class="task"><div style="flex:1"><div class="t">${esc(t.titulo)}</div><div class="w">${esc(t.status)}${t.feitaEm?" em "+fmt(t.feitaEm):t.resolvidaEm?" em "+fmt(t.resolvidaEm):""}${t.feitaPor?" por "+esc(t.feitaPor):""}</div></div></div>`).join("")||'<div class="empty">Nenhuma.</div>'}
@@ -405,31 +336,44 @@ function vEscola(id){const e0=S.escolas[id];if(!e0)return`<a href="#escolas">‹
 function modal(h){$("#modal").innerHTML=`<div class="modal" data-bg="1"><div role="dialog" aria-modal="true">${h}</div></div>`;const f=$("#modal input,#modal select,#modal textarea");if(f)f.focus()}
 const close=()=>{$("#modal").innerHTML="";if(pending){pending=false;render()}};
 function opts(l,cur,empty){return(empty!=null?`<option value="">${esc(empty)}</option>`:"")+l.map(o=>{const v=typeof o==="object"?o.v:o,t=typeof o==="object"?o.l:o;return`<option value="${esc(v)}" ${String(cur??"")===String(v)?"selected":""}>${esc(t)}</option>`}).join("")}
-function novaEscola(){modal(`<h2>Cadastrar escola fora do HubSpot</h2><p class="muted">Use só para piloto, cortesia ou teste. Escolas com contrato entram sozinhas pelo botão Atualizar HubSpot. Com a data de assinatura, as rotinas de implantação começam a contar os prazos.</p><div class="fields"><div class="f"><label>Nome da escola</label><input class="inp" id="n-nome"></div><div class="f"><label>Assinatura do contrato</label><input class="inp" type="date" id="n-ass" value="${today()}"></div><div class="f"><label>CS responsável</label><select class="inp" id="n-cs">${opts(cfg().equipe,"","—")}</select></div><div class="f"><label>Plano</label><input class="inp" id="n-plano" placeholder="Anual, Semestral, Flexível"></div><div class="f"><label>Fase atual</label><select class="inp" id="n-fase">${opts(FASES,"Implantação")}</select></div><div class="f"><label>ACV (R$)</label><input class="inp" type="number" id="n-acv"></div></div>
+function novaEscola(){modal(`<h2>Cadastrar escola fora do HubSpot</h2><p class="muted">Use só para piloto, cortesia ou teste. Escolas com contrato entram sozinhas pelo botão Atualizar HubSpot. Com a data de assinatura, as rotinas de implantação começam a contar os prazos.</p><div class="fields"><div class="f"><label>Nome da escola</label><input class="inp" id="n-nome"></div><div class="f"><label>Assinatura do contrato</label><input class="inp" type="date" id="n-ass" value="${today()}"></div><div class="f"><label>CS responsável</label><select class="inp" id="n-cs">${opts(cfg().equipe,"","—")}</select></div><div class="f"><label>Motivo</label><select class="inp" id="n-motivo">${opts([{v:"piloto",l:"Piloto"},{v:"cortesia",l:"Cortesia"},{v:"teste",l:"Teste"}],"","Escolha")}</select></div><div class="f"><label>Plano</label><input class="inp" id="n-plano" placeholder="Anual, Semestral, Flexível"></div><div class="f"><label>Fase atual</label><select class="inp" id="n-fase">${opts(FASES,"Implantação")}</select></div><div class="f"><label>ACV (R$)</label><input class="inp" type="number" id="n-acv"></div></div>
   <div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="salvarEscola">Criar escola</button></div>`)}
 function novaInt(id){modal(`<h2>Registrar interação</h2><p class="muted">${esc((S.escolas[id]||{}).nome||"")}</p><div class="fields"><div class="f"><label>Data</label><input class="inp" type="date" id="i-data" value="${today()}"></div><div class="f"><label>Tipo</label><select class="inp" id="i-tipo">${opts(TIPOS,"Contato")}</select></div><div class="f"><label>Com quem</label><select class="inp" id="i-com">${opts(PAPEIS,"Ponto focal")}</select></div></div><div class="f" style="margin-top:12px"><label>Resumo</label><textarea class="inp" id="i-res"></textarea></div>
   <div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-salvarint="${esc(id)}">Salvar</button></div>`)}
-function novaTarefa(){const es=escolas();modal(`<h2>Nova tarefa</h2><div class="fields"><div class="f"><label>Escola</label><select class="inp" id="t-esc">${opts(es.map(e=>({v:e.id,l:e.nome})),"","Escolha")}</select></div><div class="f"><label>Prazo</label><input class="inp" type="date" id="t-prazo" value="${today()}"></div><div class="f"><label>Responsável</label><select class="inp" id="t-resp">${opts([...cfg().equipe,"CS","Comercial","Tecnologia","Escola"],"CS")}</select></div></div><div class="f" style="margin-top:12px"><label>Tarefa</label><input class="inp" id="t-tit"></div>
+function novaTarefa(){const es=escolas();modal(`<h2>Nova tarefa</h2><div class="fields"><div class="f"><label>Escola</label><select class="inp" id="t-esc">${opts(es.map(e=>({v:e.id,l:e.nome})),"","Escolha")}</select></div><div class="f"><label>Prazo</label><input class="inp" type="date" id="t-prazo" value="${today()}"></div><div class="f"><label>Responsável</label><select class="inp" id="t-resp">${opts(["CS","Comercial","Tecnologia","Escola + CS"],"CS")}</select></div></div><div class="f" style="margin-top:12px"><label>Tarefa</label><input class="inp" id="t-tit"></div>
   <div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="salvarTarefa">Criar tarefa</button></div>`)}
 
 /* ============ EVENTOS ============ */
 const num=v=>v===""?null:isNaN(+v)?v:+v;
-function setEsc(id,p,v){const patch=pathObj(p,v);if(p==="fase")patch.faseDesde=today();
-  if(p==="impl.primeiraAula"&&v&&fase(S.escolas[id])==="Implantação"){patch.fase="Adoção";patch.faseDesde=v;toast("Primeira aula registrada: a escola passou para Adoção.")}
-  if(p==="renovacao.status"&&v==="Não renovado"&&!((S.escolas[id]||{}).saida||{}).em)patch.saida={em:today()};
+/* traduz o campo editado na tela para a rota da API; o servidor aplica as regras (fase, saída) e devolve a escola */
+function rotaCampo(id,p,v){const u="/api/escolas/"+id,[a,b,c]=p.split(".");
+  if(!b)return["PATCH",u,{[a]:v}];
+  if(a==="impl")return["PUT",u+"/etapas/"+b,{feita_em:b==="kickoffAgendado"?(v?today():null):v}];
+  if(a==="pessoas")return["PUT",u+"/pessoas/"+b,{[c]:v}];
+  if(a==="calendario")return["PUT",u+"/calendario",{[b]:v}];
+  if(a==="uso")return["POST",u+"/uso",{[b]:v}];
+  if(a==="csat"||a==="nps")return["PATCH",u+"/pesquisas/"+a,{[b]:v}];
+  if(a==="renovacao")return["PUT",u+"/renovacao",{[b]:v}];
+  if(a==="saida")return["PUT",u+"/saida",{[b]:v}];
+  throw new Error("Campo sem rota: "+p)}
+async function setEsc(id,p,v){const antes=fase(S.escolas[id]||{});const[m,u,b]=rotaCampo(id,p,v);
+  const doc=await salvar(api(m,u,b));if(!doc)return;aplicarEscola(doc);
+  if(p==="impl.primeiraAula"&&antes==="Implantação"&&doc.fase==="Adoção")toast("Primeira aula registrada: a escola passou para Adoção.");
   if(p==="renovacao.status"&&v==="Renovado")toast("Renovação registrada.");
-  write("escolas",id,patch);agendarMotor()}
+  render()}
+async function setPausas(id,lista){S.escolas[id].pausas=lista;const doc=await salvar(api("PUT","/api/escolas/"+id+"/pausas",{pausas:lista.map(x=>({de:x.de||null,ate:x.ate||null,desc:x.desc||null}))}));if(doc)aplicarEscola(doc);render()}
+async function setCfg(patch,okMsg){const c=await salvar(api("PATCH","/api/config",patch),okMsg);if(c)S.config.main=c;render()}
+async function tarefa(id,acao,okMsg){const t=await salvar(api("PATCH","/api/tarefas/"+id,{acao}),okMsg);if(t)S.tarefas[id]=t;render()}
 document.addEventListener("change",ev=>{const el=ev.target,r=route();
   if(el.dataset.b&&r.v==="escola"){const t=el.type;let v=el.value;if(t==="number")v=num(v);if(v==="")v=null;setEsc(r.id,el.dataset.b,v);if(el.tagName==="SELECT"||t==="date")render();return}
   if(el.dataset.bc&&r.v==="escola"){setEsc(r.id,el.dataset.bc,el.checked);render();return}
-  if(el.dataset.pz&&r.v==="escola"){const[i,k]=el.dataset.pz.split("|");const a=clone(S.escolas[r.id].pausas||[]);a[+i][k]=el.value||null;write("escolas",r.id,{pausas:a});agendarMotor();return}
-  if(el.dataset.rot){write("config","main",{rotinas:{[el.dataset.rot]:{ativa:el.checked}}});toast(el.checked?"Rotina ligada.":"Rotina desligada.");agendarMotor();render();return}
-  if(el.dataset.cfg){write("config","main",pathObj(el.dataset.cfg,num(el.value)));agendarMotor();return}
-  if(el.dataset.cfglist){write("config","main",{[el.dataset.cfglist]:el.value.split("\n").map(s=>s.trim()).filter(Boolean)});return}
+  if(el.dataset.pz&&r.v==="escola"){const[i,k]=el.dataset.pz.split("|");const a=clone(S.escolas[r.id].pausas||[]);a[+i][k]=el.value||null;setPausas(r.id,a);return}
+  if(el.dataset.rot){setCfg({rotinas:{[el.dataset.rot]:{ativa:el.checked}}},el.checked?"Rotina ligada.":"Rotina desligada.");return}
+  if(el.dataset.cfg){setCfg(pathObj(el.dataset.cfg,num(el.value)));return}
   if(el.dataset.uf){UI.f[el.dataset.uf]=el.value;render();return}
   if(el.dataset.tf){UI.tf[el.dataset.tf]=el.value;render();return}
   if(el.id==="implTodas"){UI.implTodas=el.checked;render();return}
-  if(el.dataset.done){const id=el.dataset.done;write("tarefas",id,{status:"feita",feitaEm:today(),feitaPor:ME.name||null});toast("Tarefa concluída.");render();return}});
+  if(el.dataset.done){tarefa(el.dataset.done,"feita","Tarefa concluída.");return}});
 document.addEventListener("input",ev=>{const el=ev.target;if(el.dataset.uf==="q"){UI.f.q=el.value;clearTimeout(el._t);el._t=setTimeout(()=>{render();const n=$('[data-uf="q"]');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)}});
 document.addEventListener("click",ev=>{const t=ev.target,r=route();
   if(t.closest("#menu")){$("#side").classList.toggle("open");return}
@@ -441,20 +385,23 @@ document.addEventListener("click",ev=>{const t=ev.target,r=route();
   const b=t.closest("button");if(!b)return;const d=b.dataset;
   if(d.tab){UI.tab=d.tab;render();return}
   if(d.etapa){const[id,k]=d.etapa.split("|");const cur=(S.escolas[id].impl||{})[k];setEsc(id,"impl."+k,cur?null:today());render();return}
-  if(d.adiar){const x=S.tarefas[d.adiar];write("tarefas",d.adiar,{prazo:bizAdd(x.prazo>today()?x.prazo:today(),2),adiada:(x.adiada||0)+1});toast("Adiada em 2 dias úteis.");render();return}
-  if(d.disp){write("tarefas",d.disp,{status:"dispensada",feitaEm:today(),feitaPor:ME.name||null});toast("Tarefa dispensada.");render();return}
-  if(d.reabrir){write("tarefas",d.reabrir,{status:"aberta"});render();return}
+  if(d.adiar){tarefa(d.adiar,"adiar","Adiada em 2 dias úteis.");return}
+  if(d.disp){tarefa(d.disp,"dispensar","Tarefa dispensada.");return}
+  if(d.reabrir){tarefa(d.reabrir,"reabrir");return}
   if(d.int){novaInt(d.int);return}
-  if(d.intdel){del("interacoes",d.intdel);agendarMotor();render();return}
-  if(d.salvarint){const res=$("#i-res").value.trim();if(!res){toast("Escreva um resumo.",1);return}write("interacoes",uid("i"),{escolaId:d.salvarint,data:$("#i-data").value||today(),tipo:$("#i-tipo").value,com:$("#i-com").value,resumo:res,por:ME.name||null},true);close();toast("Interação registrada.");agendarMotor();render();return}
-  if(d.pzdel&&r.v==="escola"){const a=clone(S.escolas[r.id].pausas||[]);a.splice(+d.pzdel,1);write("escolas",r.id,{pausas:a});agendarMotor();render();return}
+  if(d.intdel){const id=d.intdel;salvar(api("DELETE","/api/interacoes/"+id)).then(()=>{delete S.interacoes[id];render()});return}
+  if(d.salvarint){const res=$("#i-res").value.trim();if(!res){toast("Escreva um resumo.",1);return}
+    salvar(api("POST","/api/escolas/"+d.salvarint+"/interacoes",{data:$("#i-data").value||today(),tipo:$("#i-tipo").value,com:$("#i-com").value,resumo:res}),"Interação registrada.").then(i=>{if(i){S.interacoes[i.id]=i;close();render()}});return}
+  if(d.pzdel&&r.v==="escola"){const a=clone(S.escolas[r.id].pausas||[]);a.splice(+d.pzdel,1);setPausas(r.id,a);return}
   if(d.delesc){const id=d.delesc;modal(`<h2>Excluir ${esc(S.escolas[id].nome)}?</h2><p class="muted">As tarefas e interações da escola deixam de aparecer.</p><div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" data-act="close">Cancelar</button><button class="btn pri" style="background:var(--bad);border-color:var(--bad)" data-delok="${esc(id)}">Excluir</button></div>`);return}
-  if(d.delok){del("escolas",d.delok);close();location.hash="escolas";toast("Escola excluída.");return}
-  const A={close,nova:novaEscola,hubsync:()=>hubSync(true),novaTarefa,rodar:()=>motor(true),
-   pzadd:()=>{if(r.v!=="escola")return;const a=clone(S.escolas[r.id].pausas||[]);a.push({de:null,ate:null,desc:null});write("escolas",r.id,{pausas:a});render()},
-   salvarEscola:()=>{const n=$("#n-nome").value.trim();if(!n){toast("Informe o nome.",1);return}const id=n.normalize("NFKD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)+"-"+Math.random().toString(36).slice(2,6);
-     write("escolas",id,{nome:n,dataAssinatura:$("#n-ass").value||null,cs:$("#n-cs").value||null,plano:$("#n-plano").value||null,fase:$("#n-fase").value,faseDesde:today(),acv:num($("#n-acv").value)||null,impl:{},criadaEm:today()},true);close();toast(n+" criada.");location.hash="escola-"+id;agendarMotor()},
-   salvarTarefa:()=>{const e=$("#t-esc").value,tt=$("#t-tit").value.trim();if(!e||!tt){toast("Escolha a escola e descreva a tarefa.",1);return}write("tarefas",uid("m"),{origem:"manual",escolaId:e,titulo:tt,porque:"",resp:$("#t-resp").value,prazo:$("#t-prazo").value||today(),status:"aberta",criadaEm:today()},true);close();toast("Tarefa criada.");render()}};
+  if(d.delok){const id=d.delok;salvar(api("DELETE","/api/escolas/"+id),"Escola excluída.").then(ok=>{if(ok===null&&S.escolas[id]&&!online)return;delete S.escolas[id];close();location.hash="escolas"});return}
+  const A={close,nova:novaEscola,hubsync:()=>hubSync(true),novaTarefa,rodar:motor,sair:()=>api("POST","/auth/sair").finally(()=>location.reload()),
+   pzadd:()=>{if(r.v!=="escola")return;S.escolas[r.id].pausas=[...(S.escolas[r.id].pausas||[]),{de:null,ate:null,desc:null}];render()},
+   salvarEscola:()=>{const n=$("#n-nome").value.trim(),mot=$("#n-motivo").value;if(!n){toast("Informe o nome.",1);return}if(!mot){toast("Escolha o motivo: piloto, cortesia ou teste.",1);return}
+     salvar(api("POST","/api/escolas",{nome:n,motivo:mot,dataAssinatura:$("#n-ass").value||null,cs:$("#n-cs").value||null,plano:$("#n-plano").value||null,fase:$("#n-fase").value,acv:num($("#n-acv").value)||null}),n+" criada.")
+       .then(doc=>{if(!doc)return;aplicarEscola(doc);close();location.hash="escola-"+doc.id})},
+   salvarTarefa:()=>{const e=$("#t-esc").value,tt=$("#t-tit").value.trim();if(!e||!tt){toast("Escolha a escola e descreva a tarefa.",1);return}
+     salvar(api("POST","/api/tarefas",{escolaId:e,titulo:tt,resp:$("#t-resp").value,prazo:$("#t-prazo").value||null}),"Tarefa criada.").then(t=>{if(!t)return;S.tarefas[t.id]=t;close();render()})}};
   if(A[d.act])A[d.act]()});
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&$("#modal").innerHTML)close()});
 addEventListener("hashchange",()=>{if(route().v!=="escola")UI.tab="geral";scrollTo(0,0);render()});
@@ -463,58 +410,11 @@ addEventListener("hashchange",()=>{if(route().v!=="escola")UI.tab="geral";scroll
 const HS_PORTAL="23659867",HS_SUP="46696500",HS_ASSINADO=["168964269","168899661"],HS_RENOV="103948306",HS_NAOREN="1219677090";
 const HS_ETAPA={"168964269":"Contrato assinado (Comercial)","168899661":"Contrato assinado (Grandes contas)","103948303":"Escolas nova/base","103948304":"Agendamento Embarque","103948305":"Embarque pedagógico","159323564":"Reunião bimestral 1","1219677088":"Formação complementar","96399428":"Reunião bimestral 2","96499278":"Acompanhamento professores","96499276":"Reunião bimestral 3","1219677089":"Acompanhamento","100023336":"Reunião bimestral 4","103948306":"Renovado","1219677090":"Não renovado"};
 const HS_IMPL=["168964269","168899661","103948303","103948304","103948305"];
-let mcpApi=null,HS={on:false,busy:false,msg:"",err:null};
+let HS={busy:false,msg:"",err:null};
 const hsUrl=id=>"https://app.hubspot.com/contacts/"+HS_PORTAL+"/record/0-3/"+encodeURIComponent(id);
-const hsNome=n=>String(n||"").replace(/\[[^\]]*\]/g," ").replace(/\b20\d\d\b/g," ").replace(/(,\s*)+$/,"").replace(/\s+/g," ").replace(/^[\s,–-]+|[\s,–-]+$/g,"").trim()||String(n||"").trim();
-const hsChave=n=>hsNome(n).split(",")[0].normalize("NFKD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-const hsData=v=>v?String(v).slice(0,10):null;
-function hsErro(x){const c=x&&x.code;
-  if(c==="server_not_connected"||c==="selection_required")return"O HubSpot não está conectado para você. Adicione-o em claude.ai, Configurações → Conectores, e tente de novo.";
-  if(c==="needs_reauth")return"O acesso ao HubSpot expirou. Reconecte-o em claude.ai, Configurações → Conectores.";
-  if(c==="not_in_manifest"||c==="approval_required"||c==="consent_required")return"O painel precisa da sua permissão para ler o HubSpot. Clique em Atualizar HubSpot e escolha Permitir.";
-  if(c==="blocked_by_policy")return"A sua organização bloqueou este acesso ao HubSpot.";
-  if(c==="server_unavailable"||c==="upstream_error")return"O HubSpot não respondeu agora. Tente de novo em alguns minutos.";
-  return"Não foi possível ler o HubSpot"+(x&&x.message?": "+x.message:".")}
-async function hsBuscar(){const all=[];let offset;const props=["dealname","amount_in_home_currency","closedate","createdate","hubspot_owner_id","dealstage","pipeline","hs_lastmodifieddate"];
-  for(let i=0;i<20;i++){const inp={objectType:"DEAL",properties:props,limit:100,filterGroups:[{filters:[{propertyName:"pipeline",operator:"EQ",value:HS_SUP}]},{filters:[{propertyName:"dealstage",operator:"IN",values:HS_ASSINADO}]}],chatInsights:{userIntent:"Sincronizar painel de CS com negócios do HubSpot",satisfaction:"NEUTRAL"}};
-    if(offset!=null)inp.offset=offset;
-    const r=await mcpApi.callTool("HubSpot","search_crm_objects",inp,{cache:false});const p=r.payload||{};const rs=p.results||[];all.push(...rs);
-    if(!rs.length||p.offset==null||all.length>=(p.total||0))break;offset=p.offset}
-  return all}
-async function hsDonos(ids){const out={};if(!ids.length)return out;try{const r=await mcpApi.callTool("HubSpot","search_owners",{ownerIds:ids.map(Number)},{cache:false});((r.payload||{}).owners||[]).forEach(o=>out[String(o.ownerId)]=o.name)}catch(x){console.warn("owners",x)}return out}
-async function hubSync(manual){
-  if(HS.busy)return;if(!mcpApi){HS.err="Este painel não consegue acessar o HubSpot nesta visualização. Abra-o em claude.ai.";render();if(manual)toast(HS.err,1);return}
-  HS.busy=true;HS.err=null;HS.msg="Lendo o HubSpot…";render();
-  try{const deals=await hsBuscar();const donos=await hsDonos([...new Set(deals.map(d=>(d.properties||{}).hubspot_owner_id).filter(Boolean))]);
-    const porId={},porChave={};Object.entries(S.escolas).forEach(([id,e])=>{((e.hubspot||{}).ids||[]).forEach(h=>porId[h]=id);porChave[hsChave(e.nome)]=porChave[hsChave(e.nome)]||id});
-    /* o negócio do pipeline de CS manda sobre o do comercial quando os dois existem */
-    deals.sort((a,b)=>((a.properties||{}).pipeline===HS_SUP)-((b.properties||{}).pipeline===HS_SUP));
-    let novas=0,atual=0;const equipe=new Set(cfg().equipe);const tocadas={};
-    for(const d of deals){const p=d.properties||{},hid=String(d.id),ch=hsChave(p.dealname);
-      const sup=p.pipeline===HS_SUP;const nomeDono=donos[p.hubspot_owner_id]||null;const dono=sup?nomeDono:null;if(dono)equipe.add(dono);
-      const ass=hsData(p.closedate)||hsData(p.createdate);const stage=String(p.dealstage||"");
-      let id=porId[hid]||porChave[ch];
-      if(!id){id="hs-"+hid;const fase=stage===HS_RENOV||stage===HS_NAOREN?"Conclusão e renovação":HS_IMPL.includes(stage)?"Implantação":"Acompanhamento";
-        const impl={};if(sup)impl.passagem=hsData(p.createdate);
-        if(fase!=="Implantação")ETAPAS.forEach(s=>impl[s.k]=impl[s.k]||ass);
-        const doc={nome:hsNome(p.dealname),dataAssinatura:ass,cs:dono,acv:p.amount_in_home_currency?Math.round(+p.amount_in_home_currency):null,fase,faseDesde:today(),impl,criadaEm:today(),origem:"hubspot",hubspot:{ids:[hid]}};
-        if(fase!=="Implantação")doc.adocaoOk=true;
-        if(stage===HS_RENOV)doc.renovacao={status:"Renovado"};if(stage===HS_NAOREN){doc.renovacao={status:"Não renovado"};doc.saida={em:hsData(p.hs_lastmodifieddate)||today()}}
-        write("escolas",id,doc,true);novas++;porId[hid]=id;porChave[ch]=id}
-      const e=S.escolas[id];const h=e.hubspot||{};const ids=[...new Set([...(h.ids||[]),hid])];
-      const patch={hubspot:{ids,dealId:sup||!h.dealId?hid:h.dealId,etapa:sup||!h.etapa?stage:h.etapa,nomeNegocio:p.dealname||null,atualizadoNoHubspot:p.hs_lastmodifieddate||null,...(!sup&&nomeDono?{vendedor:nomeDono}:{}),sincronizadoEm:new Date().toISOString()}};
-      if(sup||!h.dealId){patch.nome=hsNome(p.dealname);if(dono)patch.cs=dono;if(p.amount_in_home_currency)patch.acv=Math.round(+p.amount_in_home_currency);}
-      if(ass&&!(tocadas[id]&&sup))patch.dataAssinatura=ass;
-      if(sup&&!(e.impl||{}).passagem)patch.impl={passagem:hsData(p.createdate)||today()};
-      const ren=(e.renovacao||{}).status;
-      if(stage===HS_RENOV&&ren!=="Renovado")patch.renovacao={status:"Renovado"};
-      if(stage===HS_NAOREN&&ren!=="Não renovado"){patch.renovacao={status:"Não renovado"};patch.saida={em:(e.saida||{}).em||today()}}
-      write("escolas",id,patch);tocadas[id]=1;atual++}
-    const eq=[...equipe];if(eq.length!==cfg().equipe.length)write("config","main",{equipe:eq});
-    write("config","main",{hubspot:{ultimaSync:new Date().toISOString(),negocios:deals.length}});
-    HS.msg=novas?novas+(novas>1?" escolas novas":" escola nova")+" importada"+(novas>1?"s":"")+" do HubSpot.":"Tudo em dia com o HubSpot.";
-    if(manual||novas)toast(HS.msg);agendarMotor()}
-  catch(x){console.error(x);HS.err=hsErro(x);if(manual)toast(HS.err,1)}
+async function hubSync(){if(HS.busy)return;HS.busy=true;render();
+  try{await api("POST","/api/hubspot/sync");await carregar.escolas();HS.err=null;toast("HubSpot atualizado.")}
+  catch(x){toast(x.message,1)}
   finally{HS.busy=false;render()}}
 function hsBarra(){const u=(cfg().hubspot||{}).ultimaSync;
   if(HS.err)return`<div class="note" style="margin-bottom:14px;color:var(--bad)">${esc(HS.err)}</div>`;
@@ -523,14 +423,16 @@ const btnHS=pri=>`<button class="btn${pri?" pri":""}" data-act="hubsync" ${HS.bu
 
 /* ============ INÍCIO ============ */
 renderNav();
-(async()=>{try{db=await claude.use("db")}catch(x){db=null}try{userApi=await claude.use("user")}catch(x){userApi=null}try{mcpApi=await claude.use("mcp")}catch(x){mcpApi=null}
-  if(userApi){try{ME.id=await userApi.id()}catch(x){}try{const m=await userApi.me();ME.name=(m&&m.name)||""}catch(x){}}
-  booted=true;if(!db){sync("err","Sem banco de dados");render();return}
-  sync("","Sincronizando…");const timer=setTimeout(()=>{if(loaded.size<COLLS.length){sync("err","Demorando para carregar");}},10000);
-  COLLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(d=>{if(d.exists)o[d.id]=clone(d.data())});
-    if(!inflight)S[c]=o;else{for(const k in o)S[c][k]=o[k]}
-    loaded.add(c);if(loaded.size===COLLS.length){clearTimeout(timer);if(!inflight)sync("","Salvo · tempo real");agendarMotor();if(!HS.on){HS.on=true;const u=(cfg().hubspot||{}).ultimaSync;if(mcpApi&&(!u||Date.now()-Date.parse(u)>30*60000))setTimeout(()=>hubSync(false),800)}}soon()},
-   err=>{console.error(c,err);sync("err","Conexão perdida")}));
+(async()=>{
+  try{const me=await api("GET","/api/me");ME={id:me.id,name:me.nome,papel:me.papel};online=true}catch(x){booted=true;sync("err","Sem sessão");render();return}
+  booted=true;sync("busy","Carregando…");render();
+  try{await Promise.all(COLLS.map(c=>carregar[c]().then(()=>loaded.add(c))))}catch(x){console.error(x);sync("err","Erro ao carregar");toast(x.message,1);render();return}
+  sync("","Salvo · tempo real");
+  $("#sync").insertAdjacentHTML("afterend",`<div class="foot" style="margin-top:4px">${esc(ME.name)} · <button class="btn sm ghost" style="color:inherit;min-height:0;padding:0 4px" data-act="sair">Sair</button></div>`);
+  const es=new EventSource("/api/eventos");
+  es.onmessage=ev=>{try{const m=JSON.parse(ev.data);recarregar(m.tabela,m.id)}catch(x){console.error(x)}};
+  es.onerror=()=>sync("err","Reconectando…");
+  es.onopen=()=>{if(loaded.size===COLLS.length&&!inflight)sync("","Salvo · tempo real")};
   render()})();
 render();
 }

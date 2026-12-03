@@ -8,9 +8,15 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "build:web": "esbuild src/domain/index.ts --bundle --format=iife --global-name=Dominio --target=es2020 --outfile=src/web/gerado/dominio.js",
+    "dev": "npm run build:web && tsx watch src/server.ts",
+    "start": "npm run build:web && tsx src/server.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/oauth2": "^8.3.2",
+    "@fastify/static": "^11.0.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "dotenv": "^18.0.10",
@@ -22,6 +28,7 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
     "prisma": "^7.10.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

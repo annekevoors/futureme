@@ -12,7 +12,8 @@ cp .env.example .env   # DATABASE_URL do PostgreSQL
 npm run db:migrate     # cria/aplica migrações (prisma migrate dev)
 npm run db:deploy      # aplica migrações em produção (prisma migrate deploy)
 npm run db:generate    # gera o client Prisma em src/db/generated (não versionado)
-npm test               # Vitest
+npm run dev            # servidor com recarga (gera /dominio.js antes)
+npm test               # Vitest: tests/domain e tests/api (este precisa de TEST_DATABASE_URL)
 npm run typecheck      # tsc --noEmit
 ```
 
@@ -42,14 +43,33 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
 - Registrar a primeira aula põe a escola em Adoção com `faseDesde` = dia do registro (não a data da aula).
 - Escolas "Não renovado" são avaliadas pelo motor só pela rotina `saida` (correção do bug da seção 6.1).
 - `kickoffAgendado` é um valor do enum de `etapa_implantacao`, não uma etapa da Implantação.
+- Login: Google restrito a ALLOWED_DOMAIN; o usuário é criado no primeiro login (papel cs, ou admin via
+  ADMIN_EMAILS). O "time de CS" do painel é a lista de usuários ativos com papel cs ou admin.
+- `saida.conversa_em` é uma data (o painel registra quando foi a conversa), não um sim/não.
+- Status do ponto focal: "Em troca" (o front end antigo usava "Em transição"; a API aceita os dois).
+- Tarefas manuais usam os mesmos responsáveis das automáticas: CS, Comercial, Tecnologia, Escola + CS.
+
+## Como o servidor está montado (etapa 2)
+
+- Toda escrita passa por `src/servicos/*`: transação → regra do domínio → auditoria (antes/depois) →
+  evento no SSE (`Eventos.emitir`) → `agendarMotor(escolaId)`. Não grave direto pelo Prisma nas rotas.
+- A API devolve as escolas no formato de documento do front end antigo (`EscolaDoc` em `src/db/escolas.ts`).
+- Campos que vêm do HubSpot (nome, ACV, assinatura, CS, vendedor) dão 409 numa escola ligada a negócio.
+- O motor roda no servidor (`src/servicos/motor.ts`), em série neste processo; o gatilho por escrita junta
+  as escolas tocadas em `MOTOR_ATRASO_MS`. Cron das 06:00 e pg-boss entram na etapa 3.
+- O front end usa o mesmo `src/domain` via `/dominio.js` (global `Dominio`) para o Health Score e os prazos.
+- Testes da API usam `criarAmbiente()` (tests/api/ambiente.ts): relógio fixo em 03/12/2026 e banco limpo.
 
 ## Estrutura
 
 ```
 src/domain/   regras puras (modelo, datas, feriados, contexto, escola, health, rotinas, motor, tarefas)
-src/db/       schema.prisma, migrations/ e generated/ (client gerado, ignorado pelo git)
-src/web/      front end servido como arquivo estático
+src/db/       schema.prisma, migrations/, generated/ (ignorado), escolas.ts e mapeamento.ts
+src/servicos/ casos de uso (escritas com auditoria, motor, indicadores, usuários)
+src/api/      Fastify: app.ts, auth.ts, rotas.ts
+src/web/      front end servido em /; gerado/dominio.js (ignorado) vem do npm run build:web
 tests/domain/ testes das regras
+tests/api/    testes da API com banco de teste
 ```
 
 Nos enums do Prisma, o client usa identificadores ASCII e o banco grava o texto do painel via `@map`

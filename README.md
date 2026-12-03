@@ -6,28 +6,29 @@ Especificação: [ESPEC_BACKEND.md](ESPEC_BACKEND.md). Front end atual: `src/web
 
 ```bash
 npm install            # o .npmrc usa legacy-peer-deps (o npm falha sem isso ao instalar o Prisma 7)
-cp .env.example .env   # ajuste DATABASE_URL
+cp .env.example .env   # ajuste DATABASE_URL e, para login de verdade, GOOGLE_CLIENT_ID/SECRET
 npm run db:migrate     # aplica as migrações em src/db/migrations
 npm run db:generate    # gera o client Prisma em src/db/generated
-npm test               # testes das regras (Vitest)
+npm run dev            # servidor em http://localhost:3000 (recarrega ao salvar)
+npm start              # servidor sem recarga
+npm test               # regras (tests/domain) e API (tests/api, precisa de TEST_DATABASE_URL)
 npm run typecheck
 ```
 
-## Estrutura (etapa 1)
+Para entrar sem Google em desenvolvimento: `AUTH_DEV=1` no `.env` e abra
+`http://localhost:3000/auth/dev?email=seu.nome@futureme.tech&nome=Seu Nome`.
+O primeiro usuário vira admin se `ADMIN_EMAILS` estiver vazio.
+
+## Estrutura
 
 ```
-src/domain/   regras puras, sem I/O: recebem a escola e o contexto { hoje, config, feriados }
-  modelo.ts     constantes e tipos do modelo 2027 (seção 4)
-  datas.ts      days, addD, bizAdd (com feriados), fmt, hojeSaoPaulo
-  feriados.ts   feriados nacionais, com Páscoa calculada (decisão D6)
-  contexto.ts   criarCtx / mesclarConfig
-  escola.ts     fase, pausa, prazos das etapas e transições (seções 4.3, 5.1 e 5.2)
-  health.ts     eventos críticos e Health Score (seções 5.3 e 5.4)
-  rotinas.ts    as 20 rotinas da seção 6.2, com os textos do front end
-  motor.ts      avaliar + reconciliar (seção 6.1, com a correção da rotina "saida")
-  tarefas.ts    ações feita / dispensar / adiar / reabrir
-src/db/       schema.prisma e migrações (seção 3)
-tests/domain/ testes da seção 11, itens 1 a 8
+src/domain/     regras puras, sem I/O (etapa 1); também empacotadas para o navegador em /dominio.js
+src/db/         schema.prisma, migrações, client gerado, leitura das escolas (escolas.ts) e enums (mapeamento.ts)
+src/servicos/   casos de uso: escolas, tarefas, interações, config/rotinas, motor, indicadores, usuários
+src/api/        Fastify: app.ts (sessão, erros, estáticos), auth.ts (Google e /auth/dev), rotas.ts (seção 8)
+src/web/        painel-frontend.html, servido em /; gerado/dominio.js sai do npm run build:web
+tests/domain/   testes das regras (seção 11, itens 1 a 8)
+tests/api/      testes da API num banco de teste (item 10 e o resto da seção 8)
 ```
 
 Regras de ouro: `/domain` não faz I/O; "hoje" é sempre America/Sao_Paulo e chega por parâmetro;
