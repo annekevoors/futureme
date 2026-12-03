@@ -14,12 +14,26 @@ export const JANELA_ASSINATURA_MS = 5 * 60_000;
 
 /** O HubSpot assina a URI com estes caracteres decodificados. */
 const DECODIFICAR: Record<string, string> = {
-  "%3A": ":", "%2F": "/", "%3F": "?", "%40": "@", "%21": "!", "%24": "$", "%27": "'", "%28": "(", "%29": ")", "%2A": "*", "%2C": ",", "%3B": ";",
+  "%3A": ":",
+  "%2F": "/",
+  "%3F": "?",
+  "%40": "@",
+  "%21": "!",
+  "%24": "$",
+  "%27": "'",
+  "%28": "(",
+  "%29": ")",
+  "%2A": "*",
+  "%2C": ",",
+  "%3B": ";",
 };
-export const uriAssinada = (uri: string) => uri.replace(/%(3A|2F|3F|40|21|24|27|28|29|2A|2C|3B)/gi, (m) => DECODIFICAR[m.toUpperCase()] ?? m);
+export const uriAssinada = (uri: string) =>
+  uri.replace(/%(3A|2F|3F|40|21|24|27|28|29|2A|2C|3B)/gi, (m) => DECODIFICAR[m.toUpperCase()] ?? m);
 
 export function assinarV3(segredo: string, metodo: string, uri: string, corpo: string, timestamp: string): string {
-  return createHmac("sha256", segredo).update(`${metodo}${uriAssinada(uri)}${corpo}${timestamp}`, "utf8").digest("base64");
+  return createHmac("sha256", segredo)
+    .update(`${metodo}${uriAssinada(uri)}${corpo}${timestamp}`, "utf8")
+    .digest("base64");
 }
 
 export function assinaturaV3Valida(op: {
@@ -47,7 +61,13 @@ interface EventoHubspot {
 /** Ids dos negócios citados nos eventos (deal.creation, deal.propertyChange…). */
 export const negociosDosEventos = (eventos: unknown): string[] =>
   Array.isArray(eventos)
-    ? [...new Set((eventos as EventoHubspot[]).filter((e) => e?.subscriptionType?.startsWith("deal.") && e.objectId != null).map((e) => String(e.objectId)))]
+    ? [
+        ...new Set(
+          (eventos as EventoHubspot[])
+            .filter((e) => e?.subscriptionType?.startsWith("deal.") && e.objectId != null)
+            .map((e) => String(e.objectId)),
+        ),
+      ]
     : [];
 
 export async function rotasWebhook(app: FastifyInstance, d: Deps) {

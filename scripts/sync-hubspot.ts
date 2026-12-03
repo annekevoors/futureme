@@ -31,7 +31,9 @@ const d: Deps = {
 const completa = process.argv.includes("--full");
 try {
   const r = await sincronizarHubspot(d, { tipo: completa ? "completa" : "incremental", por: "cli" });
-  console.log(`HubSpot (${r.tipo}): ${r.lidos} negócios lidos, ${r.novas} escolas novas, ${r.atualizadas} atualizadas${r.ignorados ? `, ${r.ignorados} ignorados (escolas excluídas)` : ""}.`);
+  console.log(
+    `HubSpot (${r.tipo}): ${r.lidos} negócios lidos, ${r.novas} escolas novas, ${r.atualizadas} atualizadas${r.ignorados ? `, ${r.ignorados} ignorados (escolas excluídas)` : ""}.`,
+  );
   const m = await rodarMotor(d, { ator: { id: null, nome: "cli", papel: "sistema" }, manual: true });
   console.log(`Motor: ${m.novas} tarefas novas, ${m.resolvidas} resolvidas, ${m.reabertas} reabertas.`);
 } catch (e) {

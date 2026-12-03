@@ -78,7 +78,9 @@ async function executar(d: Deps, op: { tipo: TipoSync; por: string; dealIds?: st
 
     const dia = hoje(d);
     const plano = planejarSync(escolas, negocios, dia);
-    const donoIds = [...new Set(plano.atualizacoes.flatMap((a) => [a.campos.csDonoId, a.campos.vendedorDonoId]).filter((x): x is string => !!x))];
+    const donoIds = [
+      ...new Set(plano.atualizacoes.flatMap((a) => [a.campos.csDonoId, a.campos.vendedorDonoId]).filter((x): x is string => !!x)),
+    ];
     const donos = donoIds.length ? await cliente.donos(donoIds) : new Map<string, Dono>();
     const usuarios = await usuariosDosDonos(d, plano.atualizacoes, donos);
 
@@ -102,7 +104,14 @@ async function executar(d: Deps, op: { tipo: TipoSync; por: string; dealIds?: st
     }
     if (usuarios.criados) d.eventos.emitir("usuarios");
 
-    const r: ResultadoSync = { id: reg.id, tipo, lidos: negocios.length, novas: plano.novas.length, atualizadas, ignorados: plano.ignorados.length };
+    const r: ResultadoSync = {
+      id: reg.id,
+      tipo,
+      lidos: negocios.length,
+      novas: plano.novas.length,
+      atualizadas,
+      ignorados: plano.ignorados.length,
+    };
     await d.db.sincronizacaoHubspot.update({
       where: { id: reg.id },
       data: { fim: d.agora(), ok: true, lidos: r.lidos, novas: r.novas, atualizadas: r.atualizadas },
@@ -119,7 +128,11 @@ async function executar(d: Deps, op: { tipo: TipoSync; por: string; dealIds?: st
 }
 
 async function podar(d: Deps) {
-  const velhas = await d.db.sincronizacaoHubspot.findMany({ orderBy: { inicio: "desc" }, skip: SINCRONIZACOES_MANTIDAS, select: { id: true } });
+  const velhas = await d.db.sincronizacaoHubspot.findMany({
+    orderBy: { inicio: "desc" },
+    skip: SINCRONIZACOES_MANTIDAS,
+    select: { id: true },
+  });
   if (velhas.length) await d.db.sincronizacaoHubspot.deleteMany({ where: { id: { in: velhas.map((v) => v.id) } } });
 }
 
@@ -193,7 +206,12 @@ async function criarEscolaHubspot(d: Deps, n: NovaEscolaHs): Promise<string> {
         adocaoOk: n.adocaoOk,
       },
     });
-    const etapas = Object.entries(n.etapas).map(([etapa, data]) => ({ escolaId: e.id, etapa: etapa as never, feitaEm: dataBanco(data)!, feitaPor: "hubspot" }));
+    const etapas = Object.entries(n.etapas).map(([etapa, data]) => ({
+      escolaId: e.id,
+      etapa: etapa as never,
+      feitaEm: dataBanco(data)!,
+      feitaPor: "hubspot",
+    }));
     if (etapas.length) await tx.etapaFeita.createMany({ data: etapas });
     if (n.renovacaoStatus) await tx.renovacao.create({ data: { escolaId: e.id, status: STATUS_RENOVACAO.paraEnum(n.renovacaoStatus)! } });
     if (n.saidaEm) await tx.saida.create({ data: { escolaId: e.id, em: dataBanco(n.saidaEm) } });
