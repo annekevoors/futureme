@@ -186,7 +186,7 @@ As regras vão para `/domain`, cada uma com testes.
 
 ### 5.1 Fase
 
-- Registrar a etapa `primeiraAula` faz a escola passar para **Adoção** (`fase_desde` = data do registro).
+- Registrar a etapa `primeiraAula` faz a escola passar para **Adoção** (`fase_desde` = dia em que a etapa foi registrada no painel, e não a data da aula; decidido em 03/12/2026).
 - Mudar a fase sempre atualiza `fase_desde`.
 - Quando o status da renovação vira `Não renovado`, preencher `saida.em` (se estiver vazio).
 
@@ -214,7 +214,7 @@ Componentes, cada um normalizado de 0 a 1:
 |---|---|---|---|
 | uso | 40 | min(1, acesso_semanal / 100) | acesso_semanal vazio |
 | progresso | 30 | min(1, progresso / esperado) | progresso vazio ou esperado vazio ou zero |
-| relac | 15 | (A + B) / 2 | nunca fica sem dado |
+| relac | 15 | (A + B) / 2 | sem ponto focal com nome e sem nenhuma interação (decidido em 03/12/2026) |
 | nps | 10 | nota / 10 | sem NPS |
 | csat | 5 | (nota − 1) / 4 | sem CSAT |
 

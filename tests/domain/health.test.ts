@@ -32,20 +32,20 @@ describe("Health Score (item 1)", () => {
   });
 
   it("sem nenhum dado devolve score null e nenhum status", () => {
-    // O relacionamento "nunca fica sem dado" (seção 5.4); por isso o score só é null quando
-    // nenhum componente com peso tem dado, ou seja, com peso 0 no relacionamento.
-    const c = ctx({ config: { pesos: { relac: 0 } } });
-    const h = health({ id: "x" }, c);
+    const h = health({ id: "x" }, ctx());
     expect(h.score).toBeNull();
     expect(h.status).toBeNull();
     expect(h.cobertura).toBe(0);
+    expect(h.componentes.every((c) => c.valor === null)).toBe(true);
   });
 
-  it("escola vazia com os pesos padrão: só o relacionamento conta (zero)", () => {
-    const h = health({ id: "x" }, ctx());
-    expect(h.score).toBe(0);
-    expect(h.cobertura).toBeCloseTo(0.15);
-    expect(h.status).toBe("Em risco");
+  it("relacionamento sem ponto focal e sem interação conta como sem dado", () => {
+    const e = escolaSaudavel({ uso: { acessoSemanal: 80 }, nps: null, csat: null, pessoas: {}, interacoes: [] });
+    expect(comp(e, "relac").valor).toBeNull();
+    expect(comp(e, "relac").resumo).toBe("sem dado");
+    const h = health(e, ctx());
+    expect(h.score).toBe(80); // só o uso
+    expect(h.cobertura).toBeCloseTo(0.4);
   });
 
   it("progresso com esperado 0 conta como sem dado", () => {
@@ -63,16 +63,17 @@ describe("Health Score (item 1)", () => {
     expect(rel("2026-10-03")).toBe(0.5); // 61 dias
     expect(comp(escolaSaudavel({ interacoes: [] }), "relac").valor).toBe(0.5);
     expect(comp(escolaSaudavel({ pessoas: {} }), "relac").valor).toBe(0.5);
+    // ponto focal registrado mas que saiu, sem interação: tem dado e vale 0
+    expect(comp(escolaSaudavel({ pontoFocalStatus: "Saiu, sem substituto", interacoes: [] }), "relac").valor).toBe(0);
   });
 
   it("faixas: Atenção de 40 a 69, Em risco abaixo de 40", () => {
+    // só o uso tem dado: score = acesso
     const st = (acesso: number) =>
       health(escolaSaudavel({ uso: { acessoSemanal: acesso }, nps: null, csat: null, pessoas: {}, interacoes: [] }), ctx());
-    // só uso (40) e relac (15, valor 0): score = acesso×40/55
-    expect(st(96).score).toBe(70);
-    expect(st(96).status).toBe("Saudável");
-    expect(st(95).status).toBe("Atenção");
-    expect(st(55).status).toBe("Atenção"); // 40
-    expect(st(54).status).toBe("Em risco"); // 39
+    expect(st(70).status).toBe("Saudável");
+    expect(st(69).status).toBe("Atenção");
+    expect(st(40).status).toBe("Atenção");
+    expect(st(39).status).toBe("Em risco");
   });
 });

@@ -3,16 +3,16 @@ import { aplicarAcao, mudarFase, mudarStatusRenovacao, registrarEtapa } from "..
 import { ctx } from "./helpers.js";
 
 describe("Fase (seção 5.1)", () => {
-  it("registrar a primeira aula passa a escola para Adoção", () => {
-    expect(registrarEtapa({ id: "e", fase: "Implantação" }, "primeiraAula", "2026-12-02")).toEqual({
+  it("registrar a primeira aula passa a escola para Adoção, com faseDesde = dia do registro", () => {
+    expect(registrarEtapa({ id: "e", fase: "Implantação" }, "primeiraAula", "2026-12-02", "2026-12-03")).toEqual({
       impl: { primeiraAula: "2026-12-02" },
       fase: "Adoção",
-      faseDesde: "2026-12-02",
+      faseDesde: "2026-12-03",
     });
   });
 
   it("fora da Implantação, registrar a primeira aula não muda a fase", () => {
-    expect(registrarEtapa({ id: "e", fase: "Acompanhamento" }, "primeiraAula", "2026-12-02")).toEqual({ impl: { primeiraAula: "2026-12-02" } });
+    expect(registrarEtapa({ id: "e", fase: "Acompanhamento" }, "primeiraAula", "2026-12-02", "2026-12-03")).toEqual({ impl: { primeiraAula: "2026-12-02" } });
   });
 
   it("mudar a fase atualiza faseDesde", () => {

@@ -68,13 +68,14 @@ export interface AlteracoesEscola {
 
 /**
  * Registrar (ou desmarcar, com `data` null) uma etapa. Registrar a primeira aula de uma
- * escola em Implantação a passa para Adoção, com `faseDesde` = data da aula registrada.
+ * escola em Implantação a passa para Adoção, com `faseDesde` = dia do registro (`hoje`),
+ * e não a data da aula (decisão de 03/12/2026; o front end antigo usava a data da aula).
  */
-export function registrarEtapa(e: EscolaAgg, etapa: Etapa | "kickoffAgendado", data: Data | null): AlteracoesEscola {
+export function registrarEtapa(e: EscolaAgg, etapa: Etapa | "kickoffAgendado", data: Data | null, hoje: Data): AlteracoesEscola {
   const out: AlteracoesEscola = { impl: { [etapa]: data } };
   if (etapa === "primeiraAula" && data && fase(e) === "Implantação") {
     out.fase = "Adoção";
-    out.faseDesde = data;
+    out.faseDesde = hoje;
   }
   return out;
 }

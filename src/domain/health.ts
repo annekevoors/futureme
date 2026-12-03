@@ -70,6 +70,9 @@ export function health(e: EscolaAgg, ctx: Ctx): Health {
 
   const a = pf.nome && e.pontoFocalStatus !== "Saiu, sem substituto" ? 1 : 0;
   const b = dc == null ? 0 : dc <= 30 ? 1 : dc <= 60 ? 0.5 : 0;
+  // Sem ponto focal registrado e sem nenhuma interação, o relacionamento fica "sem dado"
+  // (decisão de 03/12/2026; a seção 5.4 dizia que ele nunca ficava sem dado).
+  const relacSemDado = !pf.nome && dc == null;
 
   const componentes: Componente[] = [
     {
@@ -90,8 +93,8 @@ export function health(e: EscolaAgg, ctx: Ctx): Health {
       k: "relac",
       nome: "Relacionamento",
       peso: +w.relac,
-      valor: (a + b) / 2,
-      resumo: `${pf.nome ? "ponto focal registrado" : "sem ponto focal"} · ${dc == null ? "sem contato" : `último contato há ${dc} dias`}`,
+      valor: relacSemDado ? null : (a + b) / 2,
+      resumo: relacSemDado ? "sem dado" : `${pf.nome ? "ponto focal registrado" : "sem ponto focal"} · ${dc == null ? "sem contato" : `último contato há ${dc} dias`}`,
     },
     {
       k: "nps",

@@ -1,0 +1,56 @@
+# Painel CS 2027 · back end
+
+Back end do Painel de CS da FutureMe. A especificação completa está em `ESPEC_BACKEND.md`;
+o front end atual está em `src/web/painel-frontend.html`. A entrega é feita em etapas (seção 12):
+ao final de cada etapa, pare, resuma o que foi feito e espere aprovação para a próxima.
+
+## Comandos
+
+```bash
+npm install            # o .npmrc liga legacy-peer-deps (o npm falha sem isso com o Prisma 7)
+cp .env.example .env   # DATABASE_URL do PostgreSQL
+npm run db:migrate     # cria/aplica migrações (prisma migrate dev)
+npm run db:deploy      # aplica migrações em produção (prisma migrate deploy)
+npm run db:generate    # gera o client Prisma em src/db/generated (não versionado)
+npm test               # Vitest
+npm run typecheck      # tsc --noEmit
+```
+
+O Prisma 7 não lê o `.env` sozinho: o `prisma.config.ts` carrega `dotenv/config`.
+O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-peer-deps não o instala).
+
+## Regras de ouro
+
+- **`src/domain` não faz I/O**: nada de banco, rede, relógio ou `process.env`. Toda regra recebe a
+  escola (o agregado `EscolaAgg`) e o contexto `Ctx = { hoje, config, feriados }`, criado com `criarCtx`.
+- **"Hoje" é sempre America/Sao_Paulo** (`hojeSaoPaulo()`), calculado fora do domínio e passado como
+  parâmetro. Datas de calendário são texto `AAAA-MM-DD`, com aritmética em UTC.
+- **Dias úteis pulam fins de semana e feriados nacionais** (`bizAdd(data, n, ctx.feriados)`). Sempre passe
+  `ctx.feriados`; chamar `bizAdd` sem eles só serve para testes.
+- **Os textos das tarefas são iguais aos do documento de processos** (portados de `const ROTINAS=` no
+  front end). Não reescreva títulos nem "porquês" sem pedido explícito.
+- Toda regra nova ou alterada em `src/domain` ganha teste em `tests/domain`.
+- O front end vai reutilizar `src/domain` (empacotado com esbuild), então ele precisa continuar rodando
+  no navegador: sem APIs do Node.
+
+## Decisões já tomadas
+
+- Seção 13: padrões sugeridos (Google OAuth no domínio da empresa, Render, ticket no HubSpot para o
+  ambiente, e-mail para notificações, uso manual/CSV, só feriados nacionais, suporte fora da v1).
+- Carnaval e Corpus Christi (pontos facultativos) não contam como feriado; ver `incluirFacultativos`.
+- Health Score: o relacionamento fica "sem dado" quando não há ponto focal com nome nem nenhuma interação.
+- Registrar a primeira aula põe a escola em Adoção com `faseDesde` = dia do registro (não a data da aula).
+- Escolas "Não renovado" são avaliadas pelo motor só pela rotina `saida` (correção do bug da seção 6.1).
+- `kickoffAgendado` é um valor do enum de `etapa_implantacao`, não uma etapa da Implantação.
+
+## Estrutura
+
+```
+src/domain/   regras puras (modelo, datas, feriados, contexto, escola, health, rotinas, motor, tarefas)
+src/db/       schema.prisma, migrations/ e generated/ (client gerado, ignorado pelo git)
+src/web/      front end servido como arquivo estático
+tests/domain/ testes das regras
+```
+
+Nos enums do Prisma, o client usa identificadores ASCII e o banco grava o texto do painel via `@map`
+(ex.: `Fase.implantacao` ↔ "Implantação"). A conversão para os textos do domínio fica na camada `src/db`.
