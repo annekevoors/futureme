@@ -553,6 +553,10 @@ Cada item abaixo vira pelo menos um teste em `/tests/domain`.
 
 ---
 
+## 12.1 Restrição em vigor (03/12/2026)
+
+Por enquanto **nada pode ser enviado**: nenhum e-mail ou mensagem (para escolas ou para o time) e nenhuma gravação no HubSpot. A integração com o HubSpot é só leitura. As etapas 5 (ticket de ambiente) e 6 (notificações) ficam sem envio até nova aprovação; se forem construídas antes disso, apenas registram em log o que seria feito.
+
 ## 13. Decisões em aberto
 
 | # | Decisão | Padrão sugerido se ninguém decidir |

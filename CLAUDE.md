@@ -36,6 +36,11 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
 
 ## Decisões já tomadas
 
+- **Por enquanto nada pode ser enviado (decisão de 03/12/2026):** o back end não envia e-mail, Slack nem
+  qualquer mensagem, nem para o cliente nem para o time, e não grava nada no HubSpot (sem tickets, sem
+  propriedades de negócio). O HubSpot é só leitura. Notificações (etapa 6) e ticket de ambiente (etapa 5)
+  só podem ser ligados com aprovação explícita; até lá, no máximo registram no log o que seria feito.
+
 - Seção 13: padrões sugeridos (Google OAuth no domínio da empresa, Render, ticket no HubSpot para o
   ambiente, e-mail para notificações, uso manual/CSV, só feriados nacionais, suporte fora da v1).
 - Carnaval e Corpus Christi (pontos facultativos) não contam como feriado; ver `incluirFacultativos`.
