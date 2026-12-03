@@ -13,11 +13,24 @@ npm run dev            # servidor em http://localhost:3000 (recarrega ao salvar)
 npm start              # servidor sem recarga
 npm test               # regras (tests/domain) e API (tests/api, precisa de TEST_DATABASE_URL)
 npm run typecheck
+npm run sync:hubspot -- --full   # carga inicial do HubSpot (só leitura; precisa de HUBSPOT_TOKEN)
 ```
 
 Para entrar sem Google em desenvolvimento: `AUTH_DEV=1` no `.env` e abra
 `http://localhost:3000/auth/dev?email=seu.nome@futureme.tech&nome=Seu Nome`.
 O primeiro usuário vira admin se `ADMIN_EMAILS` estiver vazio.
+
+### HubSpot (só leitura)
+
+1. Crie um Private App no HubSpot com os escopos `crm.objects.deals.read`, `crm.objects.companies.read`,
+   `crm.objects.contacts.read` e `crm.objects.owners.read` e ponha o token em `HUBSPOT_TOKEN`.
+2. Rode a carga inicial: `npm run sync:hubspot -- --full`. Depois disso, o servidor relê a cada 30 minutos os
+   negócios alterados, e o botão "Atualizar HubSpot" faz uma leitura completa.
+3. Webhook (opcional, deixa a atualização imediata): no app, aba Webhooks, aponte para `APP_URL/webhooks/hubspot`,
+   assine `deal.creation` e `deal.propertyChange` (dealstage, amount, closedate, hubspot_owner_id, dealname) e ponha o
+   client secret em `HUBSPOT_CLIENT_SECRET`.
+
+O painel nunca grava nada no HubSpot.
 
 ## Estrutura
 
@@ -25,7 +38,9 @@ O primeiro usuário vira admin se `ADMIN_EMAILS` estiver vazio.
 src/domain/     regras puras, sem I/O (etapa 1); também empacotadas para o navegador em /dominio.js
 src/db/         schema.prisma, migrações, client gerado, leitura das escolas (escolas.ts) e enums (mapeamento.ts)
 src/servicos/   casos de uso: escolas, tarefas, interações, config/rotinas, motor, indicadores, usuários
-src/jobs/       fila pg-boss: rotina diária às 06:00 (motor + retrato do Health Score) e gatilho por escrita
+src/jobs/       fila pg-boss: rotina diária às 06:00 (motor + retrato do Health Score), gatilho por escrita e HubSpot
+src/integrations/ cliente do HubSpot (só leitura)
+scripts/        sync-hubspot.ts (npm run sync:hubspot)
 src/api/        Fastify: app.ts (sessão, erros, estáticos), auth.ts (Google e /auth/dev), rotas.ts (seção 8)
 src/web/        painel-frontend.html, servido em /; gerado/dominio.js sai do npm run build:web
 tests/domain/   testes das regras (seção 11, itens 1 a 8)

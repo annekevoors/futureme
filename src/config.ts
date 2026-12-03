@@ -19,6 +19,12 @@ const Env = z.object({
   AUTH_DEV: z.enum(["0", "1"]).default("0"),
   /** Atraso do motor depois de uma escrita, em ms. */
   MOTOR_ATRASO_MS: z.coerce.number().default(3000),
+  /** Token do Private App do HubSpot, só com escopos de leitura. Sem ele, a integração fica desligada. */
+  HUBSPOT_TOKEN: z.string().optional(),
+  /** Client secret do app do HubSpot, para validar a assinatura v3 do webhook. Sem ele, o webhook recusa tudo. */
+  HUBSPOT_CLIENT_SECRET: z.string().optional(),
+  /** Base da API do HubSpot (troca só em testes). */
+  HUBSPOT_API_URL: z.string().default("https://api.hubapi.com"),
 });
 
 export type Config = z.infer<typeof Env>;

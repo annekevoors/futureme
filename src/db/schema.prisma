@@ -198,7 +198,7 @@ model Escola {
 model EscolaHubspot {
   id                  String    @id @default(uuid()) @db.Uuid
   escolaId            String    @map("escola_id") @db.Uuid
-  dealId              String    @unique @map("deal_id")
+  dealId              String    @map("deal_id") // um negócio pode estar ligado a mais de uma escola (seção 7.4)
   pipelineId          String    @map("pipeline_id")
   etapaId             String?   @map("etapa_id")
   nomeNegocio         String?   @map("nome_negocio")
@@ -209,7 +209,8 @@ model EscolaHubspot {
 
   escola Escola @relation(fields: [escolaId], references: [id])
 
-  @@index([escolaId])
+  @@unique([escolaId, dealId])
+  @@index([dealId])
   @@index([companyId])
   @@map("escola_hubspot")
 }
@@ -424,6 +425,25 @@ model ExecucaoMotor {
 
   @@index([em])
   @@map("execucao_motor")
+}
+
+/// Cada leitura do HubSpot (carga completa, reconciliação de 30 min, webhook ou manual).
+model SincronizacaoHubspot {
+  id          String    @id @default(uuid()) @db.Uuid
+  inicio      DateTime  @default(now()) @db.Timestamptz
+  fim         DateTime? @db.Timestamptz
+  tipo        String // completa | incremental | webhook
+  por         String // id do usuário, "agendado", "webhook" ou "cli"
+  /// Na incremental: só negócios modificados depois disso.
+  desde       DateTime? @db.Timestamptz
+  lidos       Int       @default(0)
+  novas       Int       @default(0)
+  atualizadas Int       @default(0)
+  ok          Boolean   @default(false)
+  erros       Json?
+
+  @@index([inicio])
+  @@map("sincronizacao_hubspot")
 }
 
 model Usuario {

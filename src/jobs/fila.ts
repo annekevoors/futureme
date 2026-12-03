@@ -6,18 +6,31 @@
  * - `motor-escola`: gatilho por escrita. Cada gravação manda um job "debounced" por escola;
  *   o worker pega vários de uma vez e roda o motor só para essas escolas.
  * - `motor-todas`: gatilho quando a configuração muda (avalia todas as escolas).
+ * - `hubspot-reconciliar`: a cada 30 minutos, lê os negócios modificados desde a última leitura.
+ * - `hubspot-negocios`: negócios avisados pelo webhook (o worker junta vários num lote).
+ * As filas do HubSpot só são ligadas quando há HUBSPOT_TOKEN.
  */
 import { PgBoss } from "pg-boss";
 import type { Deps } from "../servicos/base.js";
 import { rodarMotor } from "../servicos/motor.js";
+import { sincronizarHubspot } from "../servicos/hubspot.js";
 import { HORA_DIARIA, passouDaHora, rodouHoje, rotinaDiaria } from "./diario.js";
 
-export const FILAS = { diario: "motor-diario", escola: "motor-escola", todas: "motor-todas" } as const;
+export const FILAS = {
+  diario: "motor-diario",
+  escola: "motor-escola",
+  todas: "motor-todas",
+  hubspotReconciliar: "hubspot-reconciliar",
+  hubspotNegocios: "hubspot-negocios",
+} as const;
+export const CRON_HUBSPOT = "*/30 * * * *";
 const TODAS = "*";
 
 export interface Fila {
   /** Agenda o motor para a escola (ou para todas, com null) depois do atraso configurado. */
   agendar: (escolaId: string | null) => void;
+  /** Põe na fila os negócios avisados pelo webhook do HubSpot. */
+  agendarHubspot: (dealIds: string[]) => void;
   parar: () => Promise<void>;
   boss: PgBoss;
 }
@@ -54,6 +67,20 @@ export async function iniciarFila(getDeps: () => Deps, url: string, op: OpcoesFi
     await rodarMotor(getDeps(), { ator: "gatilho" });
   });
 
+  if (getDeps().hubspot) {
+    await boss.schedule(FILAS.hubspotReconciliar, CRON_HUBSPOT, null, { tz: "America/Sao_Paulo" });
+    await boss.work(FILAS.hubspotReconciliar, polling, async () => {
+      const r = await sincronizarHubspot(getDeps(), { tipo: "incremental", por: "agendado" });
+      if (r.novas || r.atualizadas) console.log("hubspot", r);
+    });
+    await boss.work<{ dealIds: string[] }>(FILAS.hubspotNegocios, { ...polling, batchSize: 100 }, async (jobs) => {
+      const ids = [...new Set(jobs.flatMap((j) => j.data.dealIds ?? []))];
+      if (ids.length) await sincronizarHubspot(getDeps(), { tipo: "webhook", por: "webhook", dealIds: ids });
+    });
+  } else {
+    await boss.unschedule(FILAS.hubspotReconciliar).catch(() => undefined);
+  }
+
   if (op.recuperarNaPartida !== false) {
     const d = getDeps();
     if (passouDaHora(d.agora()) && !(await rodouHoje(d))) await boss.send(FILAS.diario, {});
@@ -68,6 +95,9 @@ export async function iniciarFila(getDeps: () => Deps, url: string, op: OpcoesFi
           ? boss.sendDebounced(FILAS.todas, {}, null, s, TODAS)
           : boss.sendDebounced(FILAS.escola, { escolaId }, null, s, escolaId);
       p.catch((e) => console.error("fila: não foi possível agendar o motor", e));
+    },
+    agendarHubspot(dealIds) {
+      boss.send(FILAS.hubspotNegocios, { dealIds }).catch((e) => console.error("fila: não foi possível agendar o HubSpot", e));
     },
     parar: () => boss.stop({ graceful: true, timeout: 10_000 }),
   };

@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { Config } from "../config.js";
 import type { Db, Tx } from "../db/client.js";
+import type { ClienteHubspot } from "../integrations/hubspot.js";
 import type { Prisma } from "../db/generated/client.js";
 import { dataTexto } from "../db/mapeamento.js";
 import { CONFIG_PADRAO, criarCtx, hojeSaoPaulo, mesclarConfig, type Config as ConfigDominio, type Ctx } from "../domain/index.js";
@@ -45,6 +46,10 @@ export interface Deps {
   agora: () => Date;
   /** Chamado depois de escritas que mudam dados de escolas (null = todas). */
   agendarMotor: (escolaId: string | null) => void;
+  /** Cliente do HubSpot (só leitura); null quando HUBSPOT_TOKEN não está definido. */
+  hubspot?: ClienteHubspot | null;
+  /** Põe na fila os negócios avisados pelo webhook do HubSpot. */
+  agendarHubspot?: (dealIds: string[]) => void;
 }
 
 export const hoje = (d: Deps) => hojeSaoPaulo(d.agora());

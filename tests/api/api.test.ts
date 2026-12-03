@@ -294,8 +294,9 @@ describe.skipIf(!TEM_BANCO)("API", () => {
       expect(r.tarefas.vencidas).toBeGreaterThan(0);
     });
 
-    it("HubSpot ainda não está ligado (etapa 4)", async () => {
-      expect((await A.req(cs, "POST", "/api/hubspot/sync")).status).toBe(501);
+    it("sem HUBSPOT_TOKEN, a sincronização com o HubSpot responde 503", async () => {
+      expect((await A.req(cs, "POST", "/api/hubspot/sync")).status).toBe(503);
+      expect((await A.req(cs, "GET", "/api/hubspot/status")).json).toMatchObject({ configurado: false, ultimaSync: null });
     });
   });
 });

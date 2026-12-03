@@ -8,6 +8,8 @@ import { ZodError } from "zod";
 import { ErroApi, type Deps } from "../servicos/base.js";
 import { caminhoLogin, lerSessao, rotasAuth } from "./auth.js";
 import { rotasApi } from "./rotas.js";
+import { rotasWebhook } from "./webhook.js";
+import { ErroHubspot } from "../integrations/hubspot.js";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..", "web");
 
@@ -33,6 +35,10 @@ export async function criarApp(d: Deps, op: { logger?: boolean } = {}): Promise<
 
   app.setErrorHandler((e, req, reply) => {
     if (e instanceof ErroApi) return reply.code(e.status).send({ erro: e.message });
+    if (e instanceof ErroHubspot) {
+      req.log.warn(e);
+      return reply.code(502).send({ erro: e.message });
+    }
     if (e instanceof ZodError)
       return reply.code(400).send({ erro: "Dados inválidos.", detalhes: e.issues.map((i) => `${i.path.join(".") || "corpo"}: ${i.message}`) });
     const err = e as { code?: string; statusCode?: number; message?: string };
@@ -45,6 +51,7 @@ export async function criarApp(d: Deps, op: { logger?: boolean } = {}): Promise<
 
   await rotasAuth(app, d);
   await rotasApi(app, d);
+  await rotasWebhook(app, d);
 
   // front end: o HTML do painel e o domínio empacotado (npm run build:web)
   if (existsSync(WEB)) {

@@ -15,6 +15,7 @@ npm run db:generate    # gera o client Prisma em src/db/generated (não versiona
 npm run dev            # servidor com recarga (gera /dominio.js antes)
 npm test               # Vitest: tests/domain e tests/api (este precisa de TEST_DATABASE_URL)
 npm run typecheck      # tsc --noEmit
+npm run sync:hubspot -- --full   # carga completa do HubSpot (sem --full: incremental); precisa de HUBSPOT_TOKEN
 ```
 
 O Prisma 7 não lê o `.env` sozinho: o `prisma.config.ts` carrega `dotenv/config`.
@@ -74,12 +75,30 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
 - O front end usa o mesmo `src/domain` via `/dominio.js` (global `Dominio`) para o Health Score e os prazos.
 - Testes da API usam `criarAmbiente()` (tests/api/ambiente.ts): relógio fixo em 03/12/2026 e banco limpo.
 
+## HubSpot (etapa 4, só leitura)
+
+- Regras da seção 7.4 em `src/domain/hubspot.ts` (`planejarSync`, puro): comercial antes de CS; acha a escola pelo
+  negócio ligado (pode haver várias escolas), pela empresa associada e pela chave do nome — empresa e nome só juntam
+  comercial com CS. Escola nova com negócio de mais de 120 dias nunca entra em Implantação. Nome, ACV e assinatura só
+  quando vazios; CS sempre do dono do negócio de CS; dono do comercial vai para `vendedor`. Escola excluída não volta.
+- `src/integrations/hubspot.ts`: cliente com lista fechada de rotas de leitura (`ROTAS_PERMITIDAS`). Não acrescente
+  rota de escrita sem aprovação (restrição "nada pode ser enviado").
+- `src/servicos/hubspot.ts`: grava com auditoria (quem = "hubspot", sem o carimbo `sincronizadoEm`), serializado, e
+  registra cada leitura em `sincronizacao_hubspot`. Dono do negócio de CS vira usuário (owner id, depois e-mail).
+- Fila: `hubspot-reconciliar` a cada 30 min (incremental desde a última leitura, com 5 min de margem; a primeira vira
+  completa) e `hubspot-negocios` (webhook). Só ligam com HUBSPOT_TOKEN.
+- `POST /webhooks/hubspot`: assinatura v3 com HUBSPOT_CLIENT_SECRET sobre APP_URL + caminho; sem segredo, 401 sempre.
+- `escola_hubspot` é única por (escola, negócio), não por negócio. Testes usam `tests/api/hubspot-falso.ts`.
+
 ## Estrutura
 
 ```
-src/domain/   regras puras (modelo, datas, feriados, contexto, escola, health, rotinas, motor, tarefas)
+src/domain/   regras puras (modelo, datas, feriados, contexto, escola, health, rotinas, motor, tarefas, hubspot)
 src/db/       schema.prisma, migrations/, generated/ (ignorado), escolas.ts e mapeamento.ts
-src/servicos/ casos de uso (escritas com auditoria, motor, indicadores, usuários)
+src/servicos/ casos de uso (escritas com auditoria, motor, HubSpot, indicadores, usuários)
+src/integrations/ clientes externos (hubspot.ts, só leitura)
+src/jobs/     fila pg-boss (motor diário, gatilhos, HubSpot)
+scripts/      sync-hubspot.ts (npm run sync:hubspot)
 src/api/      Fastify: app.ts, auth.ts, rotas.ts
 src/web/      front end servido em /; gerado/dominio.js (ignorado) vem do npm run build:web
 tests/domain/ testes das regras

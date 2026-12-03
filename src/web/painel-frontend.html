@@ -413,8 +413,9 @@ const HS_IMPL=["168964269","168899661","103948303","103948304","103948305"];
 let HS={busy:false,msg:"",err:null};
 const hsUrl=id=>"https://app.hubspot.com/contacts/"+HS_PORTAL+"/record/0-3/"+encodeURIComponent(id);
 async function hubSync(){if(HS.busy)return;HS.busy=true;render();
-  try{await api("POST","/api/hubspot/sync");await carregar.escolas();HS.err=null;toast("HubSpot atualizado.")}
-  catch(x){toast(x.message,1)}
+  try{const r=await api("POST","/api/hubspot/sync");await Promise.all([carregar.escolas(),carregar.config()]);HS.err=null;
+    toast(r&&r.novas?r.novas+(r.novas>1?" escolas novas importadas":" escola nova importada")+" do HubSpot.":"Tudo em dia com o HubSpot.")}
+  catch(x){HS.err=x.message;toast(x.message,1)}
   finally{HS.busy=false;render()}}
 function hsBarra(){const u=(cfg().hubspot||{}).ultimaSync;
   if(HS.err)return`<div class="note" style="margin-bottom:14px;color:var(--bad)">${esc(HS.err)}</div>`;

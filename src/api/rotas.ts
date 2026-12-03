@@ -2,6 +2,7 @@
  * Rotas da API (seção 8). Todas sob /api, exigem sessão; usuários "leitura" só fazem GET.
  * Respostas em JSON, datas em AAAA-MM-DD.
  */
+import { sincronizarHubspot, statusHubspot } from "../servicos/hubspot.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ETAPAS, FASES, health, type Etapa } from "../domain/index.js";
@@ -287,11 +288,9 @@ export async function rotasApi(app: FastifyInstance, d: Deps) {
     return rows.map((r) => ({ ...r, em: r.em.toISOString(), porNome: nomes.get(r.por) ?? r.por }));
   });
 
-  // HubSpot: a integração entra na etapa 4
-  app.post("/api/hubspot/sync", async () => {
-    throw new ErroApi(501, "A sincronização com o HubSpot pelo servidor entra na etapa 4.");
-  });
-  app.get("/api/hubspot/status", async () => ({ ativo: false, ultimaSync: null, negocios: null, erros: [] }));
+  // HubSpot (só leitura): sincronização manual completa e situação das últimas leituras
+  app.post("/api/hubspot/sync", async (req) => sincronizarHubspot(d, { tipo: "completa", por: ator(req).id ?? ator(req).nome }));
+  app.get("/api/hubspot/status", async () => statusHubspot(d));
 
   // visão geral
   app.get("/api/indicadores", async () => indicadores(d));

@@ -14,7 +14,7 @@ export const AGORA = new Date("2026-12-03T12:00:00Z");
 const TABELAS = [
   "auditoria", "tarefa", "execucao_motor", "health_historico", "solicitacao_ambiente", "interacao", "saida", "renovacao",
   "pesquisa", "uso_semanal", "pausa_letiva", "calendario", "pessoa", "etapa_implantacao", "escola_hubspot", "escola",
-  "usuario", "config", "feriado",
+  "usuario", "config", "feriado", "sincronizacao_hubspot",
 ];
 
 export interface Ambiente {

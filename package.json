@@ -11,7 +11,8 @@
     "db:deploy": "prisma migrate deploy",
     "build:web": "esbuild src/domain/index.ts --bundle --format=iife --global-name=Dominio --target=es2020 --outfile=src/web/gerado/dominio.js",
     "dev": "npm run build:web && tsx watch src/server.ts",
-    "start": "npm run build:web && tsx src/server.ts"
+    "start": "npm run build:web && tsx src/server.ts",
+    "sync:hubspot": "tsx scripts/sync-hubspot.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

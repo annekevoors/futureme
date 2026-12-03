@@ -11,3 +11,4 @@ export * from "./health.js";
 export * from "./rotinas.js";
 export * from "./motor.js";
 export * from "./tarefas.js";
+export * from "./hubspot.js";

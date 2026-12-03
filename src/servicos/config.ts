@@ -1,5 +1,6 @@
 import { mesclarConfig, ROTINAS, type Config as ConfigDominio } from "../domain/index.js";
 import type { Prisma } from "../db/generated/client.js";
+import { statusHubspot } from "./hubspot.js";
 import { auditar, lerConfigDominio, type Ator, type Deps } from "./base.js";
 
 export interface ConfigDoc extends ConfigDominio {
@@ -9,11 +10,12 @@ export interface ConfigDoc extends ConfigDominio {
 }
 
 export async function lerConfig(d: Deps): Promise<ConfigDoc> {
-  const [config, equipe] = await Promise.all([
+  const [config, equipe, sync] = await Promise.all([
     lerConfigDominio(d.db),
     d.db.usuario.findMany({ where: { ativo: true, papel: { in: ["cs", "admin"] } }, select: { nome: true }, orderBy: { nome: "asc" } }),
+    statusHubspot(d),
   ]);
-  return { ...config, equipe: equipe.map((u) => u.nome), hubspot: { ultimaSync: null, negocios: null } };
+  return { ...config, equipe: equipe.map((u) => u.nome), hubspot: { ultimaSync: sync.ultimaSync, negocios: sync.negocios } };
 }
 
 type PatchConfig = Partial<Omit<ConfigDominio, "pesos" | "faixas">> & {
