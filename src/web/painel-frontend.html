@@ -131,7 +131,7 @@ const DEF={...D.CONFIG_PADRAO,equipe:[]};
 /* ============ ESTADO E UTILITÁRIOS ============ */
 const COLLS=["escolas","tarefas","interacoes","config","execucoes"];
 const S={escolas:{},tarefas:{},interacoes:{},config:{},execucoes:{}};
-let online=false,semLogin=null,ME={id:null,name:"",papel:null},loaded=new Set(),booted=false,UI={f:{},tf:{st:"aberta"}};
+let online=false,semLogin=null,ME={id:null,name:"",papel:null},loaded=new Set(),booted=false,UI={f:{},tf:{st:"aberta"},ano:null};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
@@ -148,6 +148,8 @@ const days=(a,b)=>D.days(a,b||today());
 const addD=(s,n)=>D.addD(s,n);
 const bizAdd=(s,n)=>D.bizAdd(s,n,CTX().feriados);
 const pct=v=>v==null||v===""||isNaN(v)?"—":Math.round(v)+"%";
+const ANOS=[2026,2027];
+function anoSel(){if(!UI.ano){let a=null;try{a=Number(localStorage.getItem("painel.ano"))}catch(e){}UI.ano=ANOS.includes(a)?a:ANOS.includes(+today().slice(0,4))?+today().slice(0,4):ANOS[0]}return UI.ano}
 const brl=v=>v==null||v===""||isNaN(v)?"—":Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
 const cfg=()=>merge(clone(DEF),S.config.main||{});
 function toast(m,err){const t=document.createElement("div");t.className="toast";if(err)t.style.background="var(--bad)";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
@@ -235,23 +237,25 @@ function taskRow(t,showSchool){const e=S.escolas[t.escolaId]||{};const R=ROT[t.r
 function vVisao(){const es=ativas(),T=today();const hs=es.map(e=>({e,h:health(e)}));
   const dist={Saudável:0,Atenção:0,"Em risco":0,sem:0};hs.forEach(x=>dist[x.h.st||"sem"]++);
   const impl=es.filter(e=>fase(e)==="Implantação");const implLate=impl.filter(e=>ETAPAS.some(s=>!(e.impl||{})[s.k]&&prazoEtapa(e,s.k)&&prazoEtapa(e,s.k)<T)&&!emPausa(e));
-  const done=es.filter(e=>(e.impl||{}).cadastro&&e.dataAssinatura);const noPrazo=done.filter(e=>days(e.dataAssinatura,e.impl.cadastro)<=cfg().prazoCadastro);
+  const Y=anoSel(),noAno=d=>!!d&&String(d).slice(0,4)===String(Y);
+  const done=es.filter(e=>(e.impl||{}).cadastro&&noAno(e.dataAssinatura));const noPrazo=done.filter(e=>days(e.dataAssinatura,e.impl.cadastro)<=cfg().prazoCadastro);
   const ab=abertas();const venc=ab.filter(t=>t.prazo<T),hoje=ab.filter(t=>t.prazo===T);
-  const ren=es.filter(e=>(e.renovacao||{}).vencimento&&!["Renovado","Não renovado"].includes(e.renovacao.status)&&days(T,e.renovacao.vencimento)<=90).sort((a,b)=>a.renovacao.vencimento.localeCompare(b.renovacao.vencimento));
-  const n=es.length||1;const comAd=es.filter(e=>(e.renovacao||{}).acvAdicional!=null&&e.renovacao.acvAdicional!=="");
+  const ren=escolas().filter(e=>noAno((e.renovacao||{}).vencimento)).sort((a,b)=>a.renovacao.vencimento.localeCompare(b.renovacao.vencimento));
+  const renN=st=>ren.filter(e=>(e.renovacao.status||"Em aberto")===st).length,renAb=ren.filter(e=>!["Renovado","Não renovado"].includes(e.renovacao.status)).length;
+  const n=es.length||1;const comAd=ren.filter(e=>e.renovacao.acvAdicional!=null&&e.renovacao.acvAdicional!=="");
   const acvAd=comAd.reduce((s,e)=>s+Number(e.renovacao.acvAdicional),0);
-  return`<div class="top"><div><h1>${implLate.length?implLate.length+(implLate.length>1?" implantações atrasadas":" implantação atrasada")+", "+(venc.length+hoje.length)+" tarefas para hoje":(venc.length+hoje.length)+" tarefas para hoje"}</h1><p class="lead">Carteira de ${es.length} escolas no modelo de jornada 2027. As rotinas automáticas leem os dados das escolas e criam as tarefas com prazo.</p></div><div class="row">${btnHS()}<a class="btn pri" href="#tarefas">Abrir tarefas</a></div></div>${hsBarra()}
+  return`<div class="top"><div><h1>${implLate.length?implLate.length+(implLate.length>1?" implantações atrasadas":" implantação atrasada")+", "+(venc.length+hoje.length)+" tarefas para hoje":(venc.length+hoje.length)+" tarefas para hoje"}</h1><p class="lead">Carteira de ${es.length} escolas no modelo de jornada 2027. As rotinas automáticas leem os dados das escolas e criam as tarefas com prazo.</p></div><div class="row"><select class="inp" style="width:auto" data-ano aria-label="Ano">${ANOS.map(a=>`<option value="${a}" ${a===Y?"selected":""}>${a}</option>`).join("")}</select>${btnHS()}<a class="btn pri" href="#tarefas">Abrir tarefas</a></div></div>${hsBarra()}
   ${es.length?"":`<div class="banner"><b>Painel novo, ainda sem escolas.</b> Cadastre a primeira escola com a data de assinatura do contrato: a rotina de passagem do Comercial já começa a contar.</div>`}
   <div class="kpis"><div class="kpi"><div class="k">Em implantação</div><div class="v">${impl.length}</div><div class="s">${implLate.length} com etapa atrasada</div></div>
-   <div class="kpi"><div class="k">Cadastro no prazo de ${cfg().prazoCadastro} dias</div><div class="v">${done.length?Math.round(noPrazo.length/done.length*100)+"%":"—"}</div><div class="s">${noPrazo.length} de ${done.length} escolas cadastradas</div></div>
+   <div class="kpi"><div class="k">Cadastro no prazo de ${cfg().prazoCadastro} dias</div><div class="v">${done.length?Math.round(noPrazo.length/done.length*100)+"%":"—"}</div><div class="s">${noPrazo.length} de ${done.length} contratos de ${Y} já cadastrados</div></div>
    <div class="kpi"><div class="k">Health Score</div><div class="bar" style="margin:12px 0 8px"><span style="width:${dist["Saudável"]/n*100}%;background:var(--ok)"></span><span style="width:${dist["Atenção"]/n*100}%;background:var(--sun)"></span><span style="width:${dist["Em risco"]/n*100}%;background:var(--bad)"></span></div><div class="s">${dist["Saudável"]} saudáveis, ${dist["Atenção"]} em atenção, ${dist["Em risco"]} em risco</div></div>
    <div class="kpi"><div class="k">Tarefas abertas</div><div class="v" style="color:${venc.length?"var(--bad)":"inherit"}">${ab.length}</div><div class="s">${venc.length} vencidas, ${hoje.length} para hoje</div></div>
-   <div class="kpi"><div class="k">ACV adicional</div><div class="v">${acvAd.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</div><div class="s">conquistado nas renovações de ${comAd.length} escola${comAd.length===1?"":"s"}</div></div></div>
+   <div class="kpi"><div class="k">ACV adicional</div><div class="v">${acvAd.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</div><div class="s">renovações de ${Y} · ${comAd.length} escola${comAd.length===1?"":"s"}</div></div></div>
   <div class="grid g4" style="margin-top:16px">${FASES.map(f=>{const l=es.filter(e=>fase(e)===f);return`<a class="panel" href="#escolas" data-fase="${esc(f)}" style="text-decoration:none;color:inherit"><div class="small muted" style="font-weight:600">${f}</div><div style="font-size:30px;font-weight:800">${l.length}</div><div class="small faint">${f==="Implantação"?"contrato até a primeira aula":f==="Adoção"?"até 4 semanas Saudável (máx. "+cfg().adocaoSemanas+")":f==="Acompanhamento"?"reuniões de resultados e plantões":"resultados, régua 60/30 e assinatura"}</div></a>`}).join("")}</div>
   <div class="grid gm" style="margin-top:16px"><div class="panel"><div class="row" style="margin-bottom:4px"><h2 style="margin:0">Fila de hoje</h2><span class="sp"></span><a href="#tarefas" class="small">Ver todas</a></div>
     ${[...venc,...hoje].sort((a,b)=>a.prazo.localeCompare(b.prazo)).slice(0,8).map(t=>taskRow(t,1)).join("")||'<div class="empty">Nada vencido ou para hoje.</div>'}</div>
    <div class="stack"><div class="panel"><h2>Implantações atrasadas</h2>${implLate.map(e=>{const s=etapaAtual(e);return`<div class="task"><div style="flex:1"><a href="#escola-${esc(e.id)}" class="t">${esc(e.nome)}</a><div class="w">${s?esc(s.n)+" · prazo "+fmt(prazoEtapa(e,s.k)):""}</div></div><span class="chip bad">${days(e.dataAssinatura)} dias</span></div>`}).join("")||'<div class="empty">Todas no prazo.</div>'}</div>
-   <div class="panel"><h2>Renovações em até 90 dias</h2>${ren.map(e=>`<div class="task"><div style="flex:1"><a href="#escola-${esc(e.id)}" class="t">${esc(e.nome)}</a><div class="w">${esc(e.renovacao.status||"Em aberto")} · ${brl(e.acv)}</div></div>${dueChip(e.renovacao.vencimento)}</div>`).join("")||'<div class="empty">Nenhuma renovação nos próximos 90 dias.</div>'}</div></div></div>`}
+   <div class="panel"><h2>Renovações de ${Y} <span class="faint">${ren.length}</span></h2>${ren.length?`<div class="small muted" style="margin-bottom:6px">${renN("Renovado")} renovadas · ${renAb} em aberto · ${renN("Não renovado")} não renovadas</div>`:""}${ren.map(e=>{const st=e.renovacao.status||"Em aberto",fim=["Renovado","Não renovado"].includes(st);return`<div class="task"><div style="flex:1"><a href="#escola-${esc(e.id)}" class="t">${esc(e.nome)}</a><div class="w">${fim?"":esc(st)+" · "}${fmt(e.renovacao.vencimento)} · ACV ${brl(e.acv)}${e.renovacao.acvAdicional!=null&&e.renovacao.acvAdicional!==""?" · adicional "+brl(e.renovacao.acvAdicional):""}</div></div>${fim?`<span class="chip ${st==="Renovado"?"ok":"bad"}">${esc(st)}</span>`:dueChip(e.renovacao.vencimento)}</div>`}).join("")||`<div class="empty">Nenhuma renovação em ${Y}.</div>`}</div></div></div>`}
 
 function vImpl(){const es=ativas().filter(e=>fase(e)==="Implantação"||UI.implTodas);const T=today();
   return`<div class="top"><div><h1>Implantações</h1><p class="lead">Cada coluna é uma etapa da fase 1, com o prazo do documento 2027. Clique numa etapa para marcar como feita hoje (ou desfazer). Verde: feita. Amarelo: vence em até 2 dias. Vermelho: atrasada.</p></div><div class="row"><label class="check small"><input type="checkbox" id="implTodas" ${UI.implTodas?"checked":""}> Mostrar escolas de outras fases</label>${btnHS(1)}</div></div>${hsBarra()}
@@ -373,6 +377,7 @@ document.addEventListener("change",ev=>{const el=ev.target,r=route();
   if(el.dataset.rot){setCfg({rotinas:{[el.dataset.rot]:{ativa:el.checked}}},el.checked?"Rotina ligada.":"Rotina desligada.");return}
   if(el.dataset.cfg){setCfg(pathObj(el.dataset.cfg,num(el.value)));return}
   if(el.dataset.uf){UI.f[el.dataset.uf]=el.value;render();return}
+  if("ano" in el.dataset){UI.ano=Number(el.value);try{localStorage.setItem("painel.ano",el.value)}catch(e){}render();return}
   if(el.dataset.tf){UI.tf[el.dataset.tf]=el.value;render();return}
   if(el.id==="implTodas"){UI.implTodas=el.checked;render();return}
   if(el.dataset.done){tarefa(el.dataset.done,"feita","Tarefa concluída.");return}});
