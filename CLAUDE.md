@@ -100,6 +100,8 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
 - Mapeamentos: "Pipeline CS" → situação da renovação (`statusRenovacao`); uso da plataforma → `progresso`, com
   `esperado` = uso ideal do plano da aba Config; anotações do CS → uma interação "Contato" na data da última
   atualização; "Diagnóstico EM" não vira escola; só é escola o que está numa aba de cadastro.
+- Renovação aberta com data já passada: a data é tratada como a do ciclo anterior e avança pela vigência (aba ACV,
+  1 ano se faltar). O potencial de expansão da Maple Bear não entra no ACV adicional (`SEM_ADICIONAL`).
 - A planilha tem dados de clientes: `*.xlsx` está no .gitignore. Os testes usam uma planilha fictícia.
 
 ## Estrutura

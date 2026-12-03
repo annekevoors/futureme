@@ -32,12 +32,12 @@ if (!arquivo) {
 const wb = new ExcelJS.Workbook();
 await wb.xlsx.readFile(arquivo);
 const planilha = lerPlanilha(wb);
-const escolas = planilha.escolas.map((l) => converter(l, planilha.usoIdeal));
 
 const cfg = lerConfig();
 const db = criarDb(cfg.DATABASE_URL);
 const d: Deps = { db, cfg, eventos: new Eventos(), agora: () => new Date(), agendarMotor: () => undefined };
 const hoje = hojeSaoPaulo(d.agora());
+const escolas = planilha.escolas.map((l) => converter(l, planilha.usoIdeal, hoje));
 const segunda = addD(hoje, -((pd(hoje)!.getUTCDay() + 6) % 7));
 
 const existentes = await db.escola.findMany({ where: { excluidaEm: null }, select: { id: true, nome: true } });

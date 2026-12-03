@@ -1,6 +1,15 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { chaveEscola, converter, data, fasePlanilha, lerPlanilha, numero, statusRenovacao } from "../../src/importacao/planilha.js";
+import {
+  chaveEscola,
+  converter,
+  data,
+  fasePlanilha,
+  lerPlanilha,
+  numero,
+  somarAnos,
+  statusRenovacao,
+} from "../../src/importacao/planilha.js";
 
 /** Planilha mínima com o mesmo leiaute da "Controle - CS Pedagógico" (dados fictícios). */
 function planilhaExemplo() {
@@ -225,6 +234,17 @@ describe("importação da planilha de controle", () => {
       uso: null,
       interacao: null,
     });
+
+    // com hoje: renovação aberta com data passada avança pela vigência; renovada ou não renovada fica como está
+    const domHoje = converter(p.escolas[0]!, p.usoIdeal, "2026-12-03");
+    expect(domHoje.renovacao).toEqual({ status: "Em aberto", vencimento: "2027-06-18" });
+    expect(domHoje.avisos).toContain("renovação aberta com data passada (2026-06-18): vencimento avançado para 2027-06-18");
+    expect(converter(p.escolas[2]!, p.usoIdeal, "2026-12-03").renovacao!.vencimento).toBe("2026-01-10");
+    expect(somarAnos("2028-02-29", 1)).toBe("2029-02-28");
+    // Maple Bear: o potencial de expansão não entra no ACV adicional
+    expect(converter({ ...p.escolas[0]!, chave: "maple bear", nome: "Maple Bear", potencial: 10982 }, p.usoIdeal).expansao).not.toContain(
+      "Potencial",
+    );
 
     expect(fecha).toMatchObject({
       fase: "Conclusão e renovação",

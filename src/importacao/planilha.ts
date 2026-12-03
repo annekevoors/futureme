@@ -111,6 +111,8 @@ export interface LinhaPlanilha {
   objetivo: string | null;
   acv: number | null;
   vencimentoAcv: Data | null;
+  /** Vigência do contrato em anos (aba ACV). */
+  vigencia: number | null;
   vencimentoCs: Data | null;
   faseTexto: string | null;
   pipeline: string | null;
@@ -183,6 +185,7 @@ export function lerPlanilha(wb: ExcelJS.Workbook): Planilha {
         objetivo: null,
         acv: null,
         vencimentoAcv: null,
+        vigencia: null,
         vencimentoCs: null,
         faseTexto: null,
         pipeline: null,
@@ -231,6 +234,7 @@ export function lerPlanilha(wb: ExcelJS.Workbook): Planilha {
     e.series = texto(v["Series"] ?? null)?.replace(/\s*,\s*/g, ", ") ?? null;
     e.expansaoSeries = texto(v["Expansão"] ?? null)?.replace(/\s*,\s*/g, ", ") ?? null;
     e.vencimentoAcv = data(v["Data Renovação"] ?? null);
+    e.vigencia = numero(v["Vigencia_anos"] ?? null);
     e.acv = numero(v["ACV_Atual"] ?? null);
     e.potencial = numero(v["Potencial_Expansao"] ?? null);
     e.objetivo = texto(v["Objetivo"] ?? null);
@@ -327,6 +331,9 @@ export function usoEsperado(plano: string | null, ideal: Planilha["usoIdeal"]): 
   return null;
 }
 
+/** Escolas cujo potencial de expansão não entra no ACV adicional (pedido de 03/12/2026: Maple Bear). */
+export const SEM_ADICIONAL = new Set(["maple bear"]);
+
 const reais = (n: number) =>
   n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).replace(/\s/g, " ");
 
@@ -351,13 +358,31 @@ export interface EscolaImportada {
 
 export const PREFIXO_INTERACAO = "Importado da planilha de controle do CS.";
 
-export function converter(l: LinhaPlanilha, ideal: Planilha["usoIdeal"]): EscolaImportada {
+/** Soma anos a uma data AAAA-MM-DD (29/02 vira 28/02 em ano não bissexto). */
+export function somarAnos(d: Data, anos: number): Data {
+  const [a, m, dia] = d.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(a + anos, m - 1, dia));
+  if (dt.getUTCMonth() !== m - 1) dt.setUTCDate(0);
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Com `hoje`, uma renovação ainda aberta com data já passada é tratada como a data do ciclo anterior:
+ * a data avança pela vigência do contrato (1 ano se a planilha não disser) até chegar a hoje ou depois.
+ */
+export function converter(l: LinhaPlanilha, ideal: Planilha["usoIdeal"], hoje?: Data): EscolaImportada {
   const avisos: string[] = [];
   const status = statusRenovacao(l.pipeline);
   const fase = fasePlanilha(l.faseTexto, status);
-  const vencimento = l.vencimentoCs ?? l.vencimentoAcv;
+  let vencimento = l.vencimentoCs ?? l.vencimentoAcv;
   if (l.vencimentoCs && l.vencimentoAcv && l.vencimentoCs !== l.vencimentoAcv)
     avisos.push(`vencimento diferente nas abas: ${l.vencimentoCs} (CS EStratégico, usado) e ${l.vencimentoAcv} (ACV)`);
+  if (hoje && vencimento && vencimento < hoje && status !== "Renovado" && status !== "Não renovado") {
+    const passo = l.vigencia && l.vigencia > 0 ? Math.round(l.vigencia) : 1;
+    const original = vencimento;
+    while (vencimento < hoje) vencimento = somarAnos(vencimento, passo);
+    avisos.push(`renovação aberta com data passada (${original}): vencimento avançado para ${vencimento}`);
+  }
 
   const etapas: Etapa[] = [];
   if (fase === "Implantação" && l.onboarding) {
@@ -368,7 +393,7 @@ export function converter(l: LinhaPlanilha, ideal: Planilha["usoIdeal"]): Escola
 
   const exp: string[] = [];
   if (l.expansaoSeries) exp.push(`Séries para expandir: ${l.expansaoSeries}.`);
-  if (l.potencial) exp.push(`Potencial: ${reais(l.potencial)}.`);
+  if (l.potencial && !SEM_ADICIONAL.has(l.chave)) exp.push(`Potencial: ${reais(l.potencial)}.`);
   if (l.objetivo) exp.push(`Objetivo: ${l.objetivo}.`);
 
   const partes: string[] = [];
