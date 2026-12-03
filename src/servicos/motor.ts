@@ -112,7 +112,8 @@ async function executar(d: Deps, op: OpcoesMotor): Promise<ResultadoMotor> {
 /**
  * Agenda o motor depois de escritas: junta as escolas tocadas durante `atrasoMs` e roda uma
  * vez só para elas (ou para todas, se alguma escrita mudou a configuração).
- * Na etapa 3 isto passa para a fila do pg-boss.
+ * Em produção o servidor usa a fila do pg-boss (src/jobs/fila.ts); este agendador em memória
+ * fica para os testes da API.
  */
 export function criarAgendador(getDeps: () => Deps, atrasoMs: number) {
   let timer: NodeJS.Timeout | null = null;

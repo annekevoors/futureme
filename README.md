@@ -25,6 +25,7 @@ O primeiro usuário vira admin se `ADMIN_EMAILS` estiver vazio.
 src/domain/     regras puras, sem I/O (etapa 1); também empacotadas para o navegador em /dominio.js
 src/db/         schema.prisma, migrações, client gerado, leitura das escolas (escolas.ts) e enums (mapeamento.ts)
 src/servicos/   casos de uso: escolas, tarefas, interações, config/rotinas, motor, indicadores, usuários
+src/jobs/       fila pg-boss: rotina diária às 06:00 (motor + retrato do Health Score) e gatilho por escrita
 src/api/        Fastify: app.ts (sessão, erros, estáticos), auth.ts (Google e /auth/dev), rotas.ts (seção 8)
 src/web/        painel-frontend.html, servido em /; gerado/dominio.js sai do npm run build:web
 tests/domain/   testes das regras (seção 11, itens 1 a 8)

@@ -55,8 +55,14 @@ O `vite` está nas devDependencies de propósito (é peer do Vitest e o legacy-p
   evento no SSE (`Eventos.emitir`) → `agendarMotor(escolaId)`. Não grave direto pelo Prisma nas rotas.
 - A API devolve as escolas no formato de documento do front end antigo (`EscolaDoc` em `src/db/escolas.ts`).
 - Campos que vêm do HubSpot (nome, ACV, assinatura, CS, vendedor) dão 409 numa escola ligada a negócio.
-- O motor roda no servidor (`src/servicos/motor.ts`), em série neste processo; o gatilho por escrita junta
-  as escolas tocadas em `MOTOR_ATRASO_MS`. Cron das 06:00 e pg-boss entram na etapa 3.
+- O motor roda no servidor (`src/servicos/motor.ts`), em série neste processo.
+- Fila (etapa 3, `src/jobs/fila.ts`, pg-boss no próprio Postgres, schema `pgboss`):
+  - `motor-diario`: 06:00 America/Sao_Paulo com `missed: "once"`; na partida, se já passou das 06:00 e o
+    dia não rodou, roda. `rotinaDiaria` (src/jobs/diario.ts) é idempotente: pula se já rodou hoje.
+    Ela roda o motor para todas as escolas e grava o retrato do dia em `health_historico`.
+  - `motor-escola`: gatilho por escrita, `sendDebounced` por escola (`MOTOR_ATRASO_MS`), worker em lote.
+  - `motor-todas`: quando a configuração muda.
+- O pg-boss precisa de `@opentelemetry/api` (peer que o legacy-peer-deps não instala sozinho).
 - O front end usa o mesmo `src/domain` via `/dominio.js` (global `Dominio`) para o Health Score e os prazos.
 - Testes da API usam `criarAmbiente()` (tests/api/ambiente.ts): relógio fixo em 03/12/2026 e banco limpo.
 

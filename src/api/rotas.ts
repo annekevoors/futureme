@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ETAPAS, FASES, health, type Etapa } from "../domain/index.js";
 import { carregarEscola, carregarEscolas, comHealth } from "../db/escolas.js";
-import { CHAVE_PESSOA, PAPEL_PESSOA, type ChavePessoa } from "../db/mapeamento.js";
+import { CHAVE_PESSOA, PAPEL_PESSOA, STATUS_HEALTH, dataTexto, type ChavePessoa } from "../db/mapeamento.js";
 import { ctxAtual, ErroApi, type Ator, type Deps, type Evento } from "../servicos/base.js";
 import * as esc from "../servicos/escolas.js";
 import { lerConfig, listarRotinas, salvarConfig } from "../servicos/config.js";
@@ -175,6 +175,13 @@ export async function rotasApi(app: FastifyInstance, d: Deps) {
       d.db.escolaHubspot.findMany({ where: { escolaId: e.doc.id } }),
     ]);
     return { ...e.doc, health: health(e.agg, ctx), interacoes, vinculosHubspot: hub };
+  });
+
+  app.get<{ Params: P; Querystring: { dias?: string } }>("/api/escolas/:id/health-historico", async (req) => {
+    const dias = Math.min(730, Math.max(1, Number(req.query.dias) || 180));
+    const desde = new Date(d.agora().getTime() - dias * 864e5);
+    const rows = await d.db.healthHistorico.findMany({ where: { escolaId: req.params.id, data: { gte: desde } }, orderBy: { data: "asc" } });
+    return rows.map((r) => ({ data: dataTexto(r.data), score: r.score, status: STATUS_HEALTH.paraTexto(r.status), cobertura: Number(r.cobertura), criticos: r.criticos }));
   });
 
   app.post("/api/escolas", async (req, reply) => {
